@@ -24,6 +24,8 @@ export interface Player {
   vote: number | 'skip' | null
   /** Ids of this player's events that counted this round. */
   seen: string[]
+  /** When this player's allowance of tasks is full again, on the TV's clock. */
+  taskAt: number
 }
 
 export interface LogEntry {
@@ -136,6 +138,7 @@ function newPlayer(id: number, character: number): Player {
     looked: false,
     vote: null,
     seen: [],
+    taskAt: 0,
   }
 }
 
@@ -236,10 +239,13 @@ function act(state: GameState, event: PhoneEvent, now: number): GameState {
       return next.players.every((p) => p.looked) ? nextPhase(next, now) : next
     }
     case 'task': {
-      if (state.phase !== 'work') return state
+      // Too soon after the others: not counted now, so the phone's next try can.
+      const tooFast = player.taskAt - now > (config.taskBurst - 1) * config.taskEveryMs
+      if (state.phase !== 'work' || tooFast) return state
+      const taskAt = Math.max(player.taskAt, now) + config.taskEveryMs
       const score = player.score + config.score.task
       return {
-        ...withPlayer(state, player.id, { score, seen }),
+        ...withPlayer(state, player.id, { score, seen, taskAt }),
         sleigh: Math.min(state.target, state.sleigh + 1),
         log: [...state.log, { type: 'task', player: player.id, round: state.round }],
       }

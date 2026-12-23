@@ -22,6 +22,10 @@ export const config = {
     task: 1,
     correctVote: 5,
   },
+  /** One phone's tasks count at most this often, after a burst of the size below. */
+  taskEveryMs: 1000,
+  /** So that tasks finished while the TV was away count when it is back. */
+  taskBurst: 5,
   /** How often a phone asks to join until the TV answers. */
   joinRetryMs: 2000,
   /** While a name is typed, the phone sends it at most this often. */

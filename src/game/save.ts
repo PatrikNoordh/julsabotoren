@@ -7,7 +7,7 @@ import { cleanName } from './game.ts'
 import type { Difficulty, GameState, Language, LogEntry, Phase, Player, Size } from './game.ts'
 
 /** Raise when the state changes shape, so that an old save is not loaded. */
-const version = 2
+const version = 3
 
 const phases: Record<Phase, { timed: boolean }> = {
   lobby: { timed: false },
@@ -54,7 +54,8 @@ function isPlayer(value: unknown): value is Player {
     typeof value.looked === 'boolean' &&
     (value.vote === null || value.vote === 'skip' || isId(value.vote)) &&
     Array.isArray(value.seen) &&
-    value.seen.every((id) => typeof id === 'string')
+    value.seen.every((id) => typeof id === 'string') &&
+    Number.isFinite(value.taskAt)
   )
 }
 
