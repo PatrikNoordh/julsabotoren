@@ -131,6 +131,8 @@ describe('joining', () => {
     stranger.post(inboxTopic(room), 'join', { secret: secretOf(1) })
     network.flush()
     expect(players()).toHaveLength(1)
+    // One view, sent once the channel was ready and not before.
+    expect(network.sent.filter((m) => m.event === 'view')).toHaveLength(1)
   })
 
   it('tells a ninth phone that there is no room, until there is one', () => {
@@ -223,12 +225,14 @@ describe('the host', () => {
   })
 
   it('removes a player, who stays out until they ask to come back', () => {
-    const { network, host, players, phone } = setup()
+    const { network, tv, host, players, phone } = setup()
     const a = phone(1)
     phone(2)
     host.remove(1)
     network.flush()
     expect(players().map((p) => p.id)).toEqual([2])
+    // Its phone is still there, but is no player.
+    expect(tv.state?.online).toEqual([2])
     expect(a.seen.state.refused?.reason).toBe('removed')
     vi.advanceTimersByTime(config.joinRetryMs * 3)
     network.connection(a.device, true)
@@ -356,6 +360,14 @@ describe('coming back', () => {
     expect(a.seen.state.view).toMatchObject({ phase: 'role', id: 1 })
     vi.advanceTimersByTime(config.phaseMs.role)
     expect(tv.state?.view.phase).toBe('work')
+  })
+
+  it('saves nothing while nothing happens in the lobby', () => {
+    const { store, phone } = setup()
+    phone(1)
+    const before = store.saves
+    vi.advanceTimersByTime(10_000)
+    expect(store.saves).toBe(before)
   })
 
   it('saves before it tells the phones', () => {

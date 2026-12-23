@@ -393,6 +393,7 @@ describe('the lobby', () => {
       expect(cleanName(cleanName(name))).toBe(cleanName(name))
     }
     expect(cleanName('a \u200B b')).toBe('a b')
+    expect(cleanName('a\nb')).toBe('a b')
   })
 
   it('changes a size at any time, but a name and a character only in the lobby', () => {

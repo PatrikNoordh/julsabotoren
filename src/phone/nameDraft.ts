@@ -29,7 +29,7 @@ export function nameDraft(send: (name: string) => void, show: (draft: string | n
   function sync() {
     if (waiting()) {
       // Not restarted by more typing: the TV gets the name while it is typed.
-      if (connected) timer ??= setTimeout(sendNow, config.nameSendMs)
+      timer ??= setTimeout(sendNow, config.nameSendMs)
     } else if (!focused && draft !== null) {
       // The TV has it. Kept longer, it could later overwrite a newer name.
       set(null)

@@ -67,6 +67,15 @@ describe('keeping the screen awake', () => {
     expect(listeners.size).toBe(0)
   })
 
+  it('lets go of a lock it holds when stopped', async () => {
+    const { nav, doc, locks } = fake()
+    const stop = keepAwake(nav, doc)
+    await Promise.resolve()
+    expect(locks[0]?.released).toBe(false)
+    stop()
+    expect(locks[0]?.released).toBe(true)
+  })
+
   it('does nothing where Wake Lock is missing or refused', async () => {
     const { doc } = fake()
     expect(() => keepAwake({}, doc)()).not.toThrow()

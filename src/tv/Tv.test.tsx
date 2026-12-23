@@ -55,6 +55,16 @@ describe('TvScreen', () => {
     expect(startButton(screen(table(3)))).not.toContain('disabled')
   })
 
+  it('says the number that the config asks for', () => {
+    const was = config.minPlayers
+    config.minPlayers = 5
+    try {
+      expect(screen(table(3))).toContain('Minst 5 spelare')
+    } finally {
+      config.minPlayers = was
+    }
+  })
+
   it('shows the excluded marking in the lobby only', () => {
     const game = table(3)
     game.send({ type: 'exclude', player: 1, excluded: true })

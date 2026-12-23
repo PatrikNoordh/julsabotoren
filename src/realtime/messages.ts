@@ -113,7 +113,6 @@ function isView(value: unknown): value is PlayerView {
     (timeLeftMs === null || (typeof timeLeftMs === 'number' && timeLeftMs >= 0)) &&
     (reveal === null || isReveal(reveal)) &&
     (result === null || isResult(result)) &&
-    isId(id) &&
     (role === null || isKey(roles, role)) &&
     Array.isArray(players) &&
     players.every(isSeat) &&

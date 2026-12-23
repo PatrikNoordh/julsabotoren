@@ -67,6 +67,19 @@ describe('the TV tab', () => {
     expect(third.states).toEqual(['host'])
   })
 
+  it('does not host when the lock is granted just after the tab was closed', () => {
+    let grant = () => {}
+    const late = tab({
+      request: (_name, _options, callback) => {
+        grant = () => void callback()
+        return new Promise(() => {})
+      },
+    })
+    late.close()
+    grant()
+    expect(late.states).toEqual([])
+  })
+
   it('hosts as before where the browser has no locks or refuses them', async () => {
     expect(tab(undefined).states).toEqual(['host'])
     const refusing = tab({ request: () => Promise.reject(new Error('no')) })

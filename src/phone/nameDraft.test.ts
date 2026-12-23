@@ -35,7 +35,8 @@ describe('a name being typed', () => {
       field.type('abcdefghij'.slice(0, length))
       vi.advanceTimersByTime(config.nameSendMs / 5)
     }
-    expect(sent.length).toBeLessThanOrEqual(2)
+    // Typing for two pauses: two names have gone, without waiting for the typing to stop.
+    expect(sent).toHaveLength(2)
     pause()
     expect(sent.at(-1)).toBe('abcdefghij')
   })
@@ -91,8 +92,10 @@ describe('a name being typed', () => {
     field.blur()
     field.tv('Nisse', true)
     field.focus()
+    field.blur()
     pause()
     expect(sent).toEqual([])
+    field.focus()
     field.type('')
     field.blur()
     expect(sent).toEqual([''])
