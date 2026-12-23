@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest'
+import { loadGame, saveGame } from './save.ts'
+import { picking, table, type Table } from './testing.ts'
+import type { Phase } from './game.ts'
+
+/** A game that has something in every field by the time it is in the phase. */
+function playedTo(phase: Phase): Table {
+  const game = table(4)
+  game.send({ type: 'exclude', player: 4, excluded: true })
+  if (phase === 'lobby') return game
+  game.send({ type: 'start' }, picking(2, 3))
+  game.act(1, { type: 'looked' })
+  if (phase === 'role') return game
+  game.to('work')
+  game.act(1, { type: 'task' })
+  if (phase === 'work') return game
+  game.to('vote')
+  game.act(1, { type: 'vote', target: 2 })
+  game.act(3, { type: 'vote', target: 'skip' })
+  game.to(phase)
+  return game
+}
+
+const phases: Phase[] = ['lobby', 'role', 'work', 'meeting', 'vote', 'reveal', 'result']
+
+describe('saving', () => {
+  it.each(phases)('gives the same state back in %s', (phase) => {
+    const { state } = playedTo(phase)
+    expect(state.phase).toBe(phase)
+    expect(loadGame(saveGame(state))).toEqual(state)
+  })
+
+  it('keeps the end time, so the timer goes on', () => {
+    const game = playedTo('work')
+    const end = game.state.endsAt
+    const loaded = loadGame(saveGame(game.state))
+    expect(loaded?.endsAt).toBe(end)
+  })
+
+  it('does not take what is not a saved game', () => {
+    const { state } = playedTo('reveal')
+    const saved = saveGame(state)
+    const broken = [
+      '',
+      'nonsense',
+      'null',
+      '[]',
+      '{}',
+      saved.slice(0, -1),
+      saved.replace('"version":1', '"version":0'),
+      saved.replace('"phase":"reveal"', '"phase":"party"'),
+      saved.replace('"sleigh":1', '"sleigh":"1"'),
+      saved.replace('"players":[', '"players":[null,'),
+      saved.replace('"looked":true', '"looked":1'),
+      saved.replace('"vote":"skip"', '"vote":"no"'),
+      saved.replace('"seen":[', '"seen":[5,'),
+      saved.replace('"type":"task"', '"type":"nap"'),
+      saved.replace('"saboteur":2', '"saboteur":9'),
+      saved.replace('"saboteur":2', '"saboteur":null'),
+    ]
+    for (const text of broken) {
+      expect(text).not.toBe(saved)
+      expect(loadGame(text), text).toBeNull()
+    }
+  })
+})
