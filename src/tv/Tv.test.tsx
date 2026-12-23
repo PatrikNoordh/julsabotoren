@@ -1,10 +1,10 @@
-import { isValidElement, type ReactNode } from 'react'
+import { isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { picking, table } from '../game/testing.ts'
 import { config } from '../game/config.ts'
 import { canStart } from '../game/game.ts'
-import { tvView } from '../game/view.ts'
+import { tvView, type TvView } from '../game/view.ts'
 import { theme } from '../themes/workshop/theme.ts'
 import { Game } from './Game.tsx'
 import { TvScreen } from './Tv.tsx'
@@ -31,12 +31,12 @@ function screen(game: ReturnType<typeof table>, online = [1, 2]) {
 
 const startButton = (html: string) => html.match(/<button[^>]*class="start"[^>]*>/)?.[0] ?? ''
 
-/** The key of the sleigh among what the TV renders: React keeps its state while it is the same. */
-function sleighKey(node: ReactNode): string | null {
-  if (Array.isArray(node)) return node.map(sleighKey).find((key) => key !== null) ?? null
+/** The sleigh among what the TV renders. React keeps its state while its key is the same. */
+function sleighIn(node: ReactNode): ReactElement | null {
+  if (Array.isArray(node)) return node.map(sleighIn).find((found) => found !== null) ?? null
   if (!isValidElement<{ children?: ReactNode }>(node)) return null
-  if (typeof node.type === 'function' && node.type.name === 'Sleigh') return node.key
-  return sleighKey(node.props.children)
+  if (typeof node.type === 'function' && node.type.name === 'Sleigh') return node
+  return sleighIn(node.props.children)
 }
 
 describe('TvScreen', () => {
@@ -138,22 +138,39 @@ describe('TvScreen', () => {
   it('starts the sleigh over each round, so that a reload cannot mute a later drop', () => {
     const game = table(3)
     game.send({ type: 'start' })
+    const actions = { onPlayAgain: () => {}, onNewRoom: () => {} }
     const key = () =>
-      sleighKey(
-        Game({
-          view: tvView(game.state, game.now),
-          online: [],
-          text,
-          onPlayAgain: () => {},
-          onNewRoom: () => {},
-        }),
-      )
+      sleighIn(Game({ view: tvView(game.state, game.now), online: [], text, ...actions }))?.key
     game.to('work')
     const first = key()
     game.to('meeting')
     expect(key()).toBe(first)
     game.to('role')
     expect(key()).not.toBe(first)
+  })
+
+  it('shows a drop that happens in front of it, and none from before', () => {
+    const game = table(3)
+    game.send({ type: 'start' }, picking(2, 3))
+    game.to('work')
+    const before = tvView(game.state, game.now)
+    game.act(2, { type: 'globe' })
+    game.now += config.sabotage.delayMs.max
+    game.send({ type: 'tick' })
+    const after = tvView(game.state, game.now)
+    const actions = { onPlayAgain: () => {}, onNewRoom: () => {} }
+    const sleigh = sleighIn(Game({ view: before, online: [], text, ...actions }))!
+    const Sleigh = sleigh.type as (props: { view: TvView; text: typeof text }) => ReactNode
+    /** The same sleigh, first given one view and then the next. */
+    function Watching({ views }: { views: TvView[] }) {
+      const [step, setStep] = useState(0)
+      const shown = Sleigh({ view: views[step]!, text })
+      if (step < views.length - 1) setStep(step + 1)
+      return shown
+    }
+    const watched = (...views: TvView[]) => renderToStaticMarkup(<Watching views={views} />)
+    expect(watched(before, after)).toContain('data-testid="crash"')
+    expect(watched(after)).not.toContain('data-testid="crash"')
   })
 
   it('shows nothing of a tap on the snow globe until the sleigh drops', () => {
