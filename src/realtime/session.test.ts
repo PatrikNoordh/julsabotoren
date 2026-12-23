@@ -781,3 +781,62 @@ describe('what goes to the inbox, where anyone with the room code could listen',
     expect(a.seen.state).toMatchObject({ connected: true, view: { id: 1 } })
   })
 })
+
+describe('what a phone sends while the TV is away', () => {
+  const count = (network: ReturnType<typeof fakeNetwork>, event: string) =>
+    network.sent.filter((m) => m.event === event).length
+
+  it('sends a few at a time, so that a long wait does not end in a flood', () => {
+    const { network, host, phones } = atWork()
+    host.stop()
+    network.flush()
+    for (let n = 0; n < config.resendBatch * 3; n++) phones[0].send({ type: 'task' })
+    const first = count(network, 'task')
+    expect(first).toBe(config.resendBatch * 3)
+    vi.advanceTimersByTime(config.resendMs)
+    expect(count(network, 'task') - first).toBe(config.resendBatch)
+  })
+
+  it('holds one look and one vote, however often they are made', () => {
+    const { network, host, phones } = atWork()
+    vi.advanceTimersByTime(config.phaseMs.work + config.phaseMs.meeting)
+    settle(network)
+    host.stop()
+    network.flush()
+    phones[0].send({ type: 'vote', target: 2 })
+    phones[0].send({ type: 'vote', target: 3 })
+    expect(count(network, 'vote')).toBe(1)
+    expect(phones[0].seen.state.pending).toEqual(['vote'])
+  })
+
+  it.each([
+    ['another game', { game: 2 }],
+    ['another round', { round: 2 }],
+    ['another phase', { phase: 'meeting' }],
+  ] as const)('drops what belongs to %s', (_, change) => {
+    const { network, host, room, phones } = atWork()
+    const [a] = phones
+    host.stop()
+    network.flush()
+    a.send({ type: 'task' })
+    expect(a.seen.state.pending).toEqual(['task'])
+    const forger = network.device().open(playerTopic(room, secretOf(1)), quiet)
+    forger.send('view', { ...a.seen.state.view, ...change })
+    network.flush()
+    expect(a.seen.state.pending).toEqual([])
+  })
+
+  it('drops a waiting vote once the TV says that this player has voted', () => {
+    const { network, host, room, phones } = atWork()
+    const [a] = phones
+    vi.advanceTimersByTime(config.phaseMs.work + config.phaseMs.meeting)
+    settle(network)
+    host.stop()
+    network.flush()
+    a.send({ type: 'vote', target: 'skip' })
+    const forger = network.device().open(playerTopic(room, secretOf(1)), quiet)
+    forger.send('view', { ...a.seen.state.view, done: true })
+    network.flush()
+    expect(a.seen.state.pending).toEqual([])
+  })
+})
