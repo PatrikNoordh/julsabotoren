@@ -651,6 +651,17 @@ describe('the snow globe over the network', () => {
     expect(tv.state?.view).toMatchObject({ sleigh: full - takes, sabotages: 1 })
   })
 
+  it('still drops on time when the timer fires a moment early', () => {
+    const { network, tv, phones, takes, full } = withPresents()
+    vi.advanceTimersByTime(137)
+    phones[0].send({ type: 'globe' })
+    network.flush()
+    // The clock is now a moment behind the timers, as a real clock can be.
+    vi.setSystemTime(Date.now() - 2)
+    vi.advanceTimersByTime(config.sabotage.delayMs.min + 2)
+    expect(tv.state?.view.sleigh).toBe(full - takes)
+  })
+
   it('drops once when the TV is reloaded while it waits', () => {
     const { network, tv, host, startTv, phones, takes, full } = withPresents()
     phones[0].send({ type: 'globe' })

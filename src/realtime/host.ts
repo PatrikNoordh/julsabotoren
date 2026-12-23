@@ -108,7 +108,10 @@ export function hostRoom(
     clearTimeout(dropTimer)
     if (closed || state.drops.length === 0) return
     const wait = Math.max(0, Math.min(...state.drops) - Date.now())
-    dropTimer = setTimeout(() => act({ type: 'tick' }), wait)
+    dropTimer = setTimeout(() => {
+      // A timer can fire a moment early. Then nothing was due yet, and it waits again.
+      if (!act({ type: 'tick' })) awaitDrop()
+    }, wait)
   }
 
   /** Saves, then tells the phones, then the screen. False when the events changed nothing. */
