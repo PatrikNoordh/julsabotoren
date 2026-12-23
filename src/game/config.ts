@@ -1,6 +1,24 @@
 /** All balance values: times, targets, cooldowns, delays. */
 export const config = {
+  minPlayers: 3,
   maxPlayers: 8,
+  /** How many players must be able to become the saboteur, so that nobody knows who it is. */
+  minSaboteurCandidates: 2,
+  rounds: 3,
+  /** How long each timed phase lasts, at most. */
+  phaseMs: {
+    role: 20_000,
+    work: 75_000,
+    meeting: 45_000,
+    vote: 30_000,
+    reveal: 8_000,
+  },
+  /** The sleigh's target is this many tasks per player, over the whole game. */
+  tasksPerPlayer: 25,
+  score: {
+    task: 1,
+    correctVote: 5,
+  },
   /** How often a phone asks to join until the TV answers. */
   joinRetryMs: 2000,
 }

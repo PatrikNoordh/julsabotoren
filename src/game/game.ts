@@ -1,0 +1,252 @@
+// The rules. Pure: the TV passes in every event, the time and the randomness.
+
+import { config } from './config.ts'
+
+export type Phase = 'lobby' | 'role' | 'work' | 'meeting' | 'vote' | 'reveal' | 'result'
+export type Difficulty = 'easy' | 'normal' | 'hard'
+
+export interface Player {
+  /** The public id, 1 to config.maxPlayers. */
+  id: number
+  /** Cannot become the saboteur. Never leaves the TV once the game has started. */
+  excluded: boolean
+  difficulty: Difficulty
+  score: number
+  looked: boolean
+  vote: number | 'skip' | null
+  /** Ids of this player's events that counted this round. */
+  seen: string[]
+}
+
+export interface LogEntry {
+  type: 'task' | 'correctVote'
+  player: number
+  round: number
+}
+
+/** The TV's state. It holds every secret: only the views in view.ts may leave it. */
+export interface GameState {
+  phase: Phase
+  round: number
+  /** When the phase ends, on the TV's clock. Null when it has no timer. */
+  endsAt: number | null
+  players: Player[]
+  saboteur: number | null
+  sleigh: number
+  target: number
+  pointedOut: number | null
+  log: LogEntry[]
+}
+
+/**
+ * Sent by a phone. The TV fills in `player` from the channel the event came on, never from
+ * what the phone wrote. `id` stays the same when the phone sends the event again.
+ */
+export type PhoneEvent = { player: number; id: string; round: number } & (
+  { type: 'looked' } | { type: 'task' } | { type: 'vote'; target: number | 'skip' }
+)
+
+export type GameEvent =
+  | PhoneEvent
+  | { type: 'join'; player: number }
+  | { type: 'remove'; player: number }
+  | { type: 'exclude'; player: number; excluded: boolean }
+  | { type: 'start' }
+  | { type: 'playAgain' }
+  | { type: 'tick' }
+
+export interface Context {
+  now: number
+  /** From 0 up to, but not including, 1. */
+  random: () => number
+}
+
+export function newGame(): GameState {
+  return {
+    phase: 'lobby',
+    round: 0,
+    endsAt: null,
+    players: [],
+    saboteur: null,
+    sleigh: 0,
+    target: 0,
+    pointedOut: null,
+    log: [],
+  }
+}
+
+export function canStart(state: GameState): boolean {
+  return (
+    state.phase === 'lobby' &&
+    state.players.length >= config.minPlayers &&
+    candidates(state).length >= config.minSaboteurCandidates
+  )
+}
+
+function candidates(state: GameState): Player[] {
+  return state.players.filter((player) => !player.excluded)
+}
+
+function newPlayer(id: number): Player {
+  return {
+    id,
+    excluded: false,
+    difficulty: 'normal',
+    score: 0,
+    looked: false,
+    vote: null,
+    seen: [],
+  }
+}
+
+function withPlayer(state: GameState, id: number, change: Partial<Player>): GameState {
+  const players = state.players.map((player) =>
+    player.id === id ? { ...player, ...change } : player,
+  )
+  return { ...state, players }
+}
+
+function enter(state: GameState, phase: keyof typeof config.phaseMs, now: number): GameState {
+  return { ...state, phase, endsAt: now + config.phaseMs[phase] }
+}
+
+function startRound(state: GameState, round: number, now: number): GameState {
+  const players = state.players.map((player) => ({
+    ...player,
+    looked: false,
+    vote: null,
+    seen: [],
+  }))
+  return enter({ ...state, round, players, pointedOut: null }, 'role', now)
+}
+
+/** Nobody is pointed out on a tie, or when skips are as many as the most votes for a player. */
+function mostVoted(players: Player[]): number | null {
+  const count = (target: number | 'skip') => players.filter((p) => p.vote === target).length
+  const most = Math.max(...players.map((player) => count(player.id)))
+  const top = players.filter((player) => count(player.id) === most)
+  return top.length === 1 && most > count('skip') ? top[0].id : null
+}
+
+function closeVote(state: GameState, now: number): GameState {
+  const correct = state.players.filter((player) => player.vote === state.saboteur)
+  const players = state.players.map((player) =>
+    correct.includes(player)
+      ? { ...player, score: player.score + config.score.correctVote }
+      : player,
+  )
+  const log: LogEntry[] = [
+    ...state.log,
+    ...correct.map(({ id }) => ({ type: 'correctVote' as const, player: id, round: state.round })),
+  ]
+  return enter({ ...state, players, log, pointedOut: mostVoted(state.players) }, 'reveal', now)
+}
+
+function nextPhase(state: GameState, now: number): GameState {
+  switch (state.phase) {
+    case 'role':
+      return enter(state, 'work', now)
+    case 'work':
+      return enter(state, 'meeting', now)
+    case 'meeting':
+      return enter(state, 'vote', now)
+    case 'vote':
+      return closeVote(state, now)
+    case 'reveal': {
+      const caught = state.pointedOut !== null && state.pointedOut === state.saboteur
+      return caught || state.round >= config.rounds
+        ? { ...state, phase: 'result', endsAt: null }
+        : startRound(state, state.round + 1, now)
+    }
+    case 'lobby':
+    case 'result':
+      return state
+  }
+}
+
+function start(state: GameState, { now, random }: Context): GameState {
+  if (!canStart(state)) return state
+  const able = candidates(state)
+  const saboteur = able[Math.floor(random() * able.length)].id
+  const fresh: GameState = {
+    ...state,
+    saboteur,
+    sleigh: 0,
+    target: config.tasksPerPlayer * state.players.length,
+    log: [],
+    players: state.players.map((player) => ({ ...player, score: 0 })),
+  }
+  return startRound(fresh, 1, now)
+}
+
+function act(state: GameState, event: PhoneEvent, now: number): GameState {
+  const player = state.players.find(({ id }) => id === event.player)
+  if (!player || event.round !== state.round || player.seen.includes(event.id)) return state
+  if (state.endsAt === null || now >= state.endsAt) return state
+  const seen = [...player.seen, event.id]
+
+  switch (event.type) {
+    case 'looked': {
+      if (state.phase !== 'role' || player.looked) return state
+      const next = withPlayer(state, player.id, { looked: true, seen })
+      return next.players.every((p) => p.looked) ? nextPhase(next, now) : next
+    }
+    case 'task': {
+      if (state.phase !== 'work') return state
+      const score = player.score + config.score.task
+      return {
+        ...withPlayer(state, player.id, { score, seen }),
+        sleigh: Math.min(state.target, state.sleigh + 1),
+        log: [...state.log, { type: 'task', player: player.id, round: state.round }],
+      }
+    }
+    case 'vote': {
+      if (state.phase !== 'vote' || player.vote !== null) return state
+      const known = event.target === 'skip' || state.players.some((p) => p.id === event.target)
+      if (!known) return state
+      const next = withPlayer(state, player.id, { vote: event.target, seen })
+      return next.players.every((p) => p.vote !== null) ? nextPhase(next, now) : next
+    }
+  }
+}
+
+/** Returns the same object when the event changes nothing. */
+export function apply(state: GameState, event: GameEvent, context: Context): GameState {
+  const inLobby = state.phase === 'lobby'
+  switch (event.type) {
+    case 'join': {
+      const { player: id } = event
+      const free = !state.players.some((player) => player.id === id)
+      const possible = Number.isInteger(id) && id >= 1 && id <= config.maxPlayers
+      if (!inLobby || !free || !possible) return state
+      const players = [...state.players, newPlayer(id)].sort((a, b) => a.id - b.id)
+      return { ...state, players }
+    }
+    case 'remove': {
+      const players = state.players.filter((player) => player.id !== event.player)
+      return inLobby && players.length < state.players.length ? { ...state, players } : state
+    }
+    case 'exclude': {
+      const player = state.players.find(({ id }) => id === event.player)
+      if (!inLobby || !player || player.excluded === event.excluded) return state
+      return withPlayer(state, player.id, { excluded: event.excluded })
+    }
+    case 'start':
+      return start(state, context)
+    case 'playAgain': {
+      if (state.phase !== 'result') return state
+      const players = state.players.map((player) => ({
+        ...newPlayer(player.id),
+        excluded: player.excluded,
+        difficulty: player.difficulty,
+      }))
+      return { ...newGame(), players }
+    }
+    case 'tick':
+      return state.endsAt !== null && context.now >= state.endsAt
+        ? nextPhase(state, context.now)
+        : state
+    default:
+      return act(state, event, context.now)
+  }
+}
