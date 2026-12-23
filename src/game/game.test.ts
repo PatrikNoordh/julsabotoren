@@ -54,6 +54,13 @@ describe('phases', () => {
     expect(game.state.phase).toBe('work')
   })
 
+  it('counts a look once per player and round', () => {
+    const game = started()
+    game.act(1, { type: 'looked' })
+    const before = game.state
+    expect(game.act(1, { type: 'looked' })).toBe(before)
+  })
+
   it('starts over in the lobby with the same players', () => {
     const game = table()
     game.send({ type: 'exclude', player: 3, excluded: true })
