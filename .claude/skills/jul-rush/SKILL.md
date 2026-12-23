@@ -34,7 +34,7 @@ cat .jul/rush.md
 - An unfinished rush in the log: continue it (§ Continue), don't start a second one.
 - Uncommitted work: ask. Never stash, commit or discard it on your own.
 - `gh` signed out or `origin` unreachable: ask the developer to fix it.
-- The Supabase URL and public key are needed and `.env.local` does not exist (`ls .env.local`, never read it): put the exact step under "Needs you".
+- The Supabase URL and public key are needed, and the settings block `.env.local`, so never look for it: if `npm run play` says "not connected", put the exact step under "Needs you".
 
 ## Step 2 — The plan
 

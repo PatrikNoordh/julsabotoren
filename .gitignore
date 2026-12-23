@@ -20,3 +20,6 @@ supabase/.temp/
 
 # Rush plan, log and stage reports
 .jul/
+
+# Screenshots from npm run play
+screenshots/
