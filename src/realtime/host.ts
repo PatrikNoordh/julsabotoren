@@ -43,6 +43,8 @@ export function hostRoom(
   const room = saved?.room ?? newRoomCode()
   let state = saved?.state ?? newGame()
   const links = new Map<string, Link>()
+  /** Kept by secret, so that a removed player who joins again is still protected. */
+  const marked = new Set(saved?.marked)
   let ready = false
   let closed = false
 
@@ -50,7 +52,7 @@ export function hostRoom(
     if (closed) return
     const seats: [string, number][] = []
     for (const [secret, { id }] of links) if (id !== null) seats.push([secret, id])
-    store.save(saveHost({ room, seats, state }, Date.now()))
+    store.save(saveHost({ room, seats, state, marked: [...marked] }, Date.now()))
   }
 
   function changed() {
@@ -67,9 +69,10 @@ export function hostRoom(
     if (view) link.channel?.send('view', view)
   }
 
-  /** Saves, then tells the phones, then the screen. False when the event changed nothing. */
-  function act(event: GameEvent): boolean {
-    const next = apply(state, event, { now: Date.now(), random })
+  /** Saves, then tells the phones, then the screen. False when the events changed nothing. */
+  function act(...events: GameEvent[]): boolean {
+    let next = state
+    for (const event of events) next = apply(next, event, { now: Date.now(), random })
     if (next === state) return false
     state = next
     save()
@@ -115,7 +118,9 @@ export function hostRoom(
       // The seat is taken before the rules act, so that the save has it.
       if (link) link.id = id
       else link = openLink(secret, id)
-      act({ type: 'join', player: id })
+      const events: GameEvent[] = [{ type: 'join', player: id }]
+      if (marked.delete(secret)) events.push({ type: 'exclude', player: id, excluded: true })
+      act(...events)
       return
     }
     const refused: Refused = {
@@ -151,15 +156,18 @@ export function hostRoom(
       void act({ type: 'exclude', player, excluded }),
     setLanguage: (language: Language) => void act({ type: 'language', language }),
     remove(player: number) {
-      const link = [...links.values()].find(({ id }) => id === player)
-      if (!link) return
+      const entry = [...links].find(([, { id }]) => id === player)
+      if (!entry) return
+      const [secret, link] = entry
       // The seat is given up before the rules act, so that the save is without it.
       link.id = null
+      if (state.players.some((p) => p.id === player && p.excluded)) marked.add(secret)
       if (act({ type: 'remove', player })) {
         const refused: Refused = { reason: 'removed', language: state.language }
         if (link.subscribed) link.channel?.send('refused', refused)
       } else {
         link.id = player
+        marked.delete(secret)
       }
     },
     /** For when the page is hidden or closed. */

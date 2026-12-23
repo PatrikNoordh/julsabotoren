@@ -10,10 +10,12 @@ export interface Hosted {
   /** The public id of each player, by secret. */
   seats: [secret: string, id: number][]
   state: GameState
+  /** Secrets of removed players who cannot be the saboteur, for when they join again. */
+  marked: string[]
 }
 
-export function saveHost({ room, seats, state }: Hosted, now: number): string {
-  return JSON.stringify({ room, seats, game: saveGame(state, now) })
+export function saveHost({ room, seats, state, marked }: Hosted, now: number): string {
+  return JSON.stringify({ room, seats, marked, game: saveGame(state, now) })
 }
 
 /** Null when the text is not a saved room in which every player has exactly one secret. */
@@ -25,8 +27,8 @@ export function loadHost(text: string | null, now: number): Hosted | null {
     return null
   }
   if (typeof saved !== 'object' || saved === null) return null
-  if (!('room' in saved && 'seats' in saved && 'game' in saved)) return null
-  const { room, seats, game } = saved
+  if (!('room' in saved && 'seats' in saved && 'marked' in saved && 'game' in saved)) return null
+  const { room, seats, marked, game } = saved
   if (!isRoomCode(room) || !Array.isArray(seats) || typeof game !== 'string') return null
   const state = loadGame(game, now)
   if (!state) return null
@@ -42,5 +44,7 @@ export function loadHost(text: string | null, now: number): Hosted | null {
     secrets.add(secret)
     checked.push([secret, id])
   }
-  return ids.size === 0 ? { room, seats: checked, state } : null
+  if (!Array.isArray(marked) || !marked.every(isSecret)) return null
+  if (marked.some((secret) => secrets.has(secret))) return null
+  return ids.size === 0 ? { room, seats: checked, state, marked } : null
 }

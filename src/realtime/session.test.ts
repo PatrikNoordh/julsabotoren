@@ -242,6 +242,48 @@ describe('the host', () => {
     expect(a.seen.state).toMatchObject({ connected: true, view: { id: 1 }, refused: null })
   })
 
+  it('keeps "cannot be saboteur" for a removed player who joins again, also after a reload', () => {
+    const { network, host, startTv, players, phone } = setup()
+    const a = phone(1)
+    phone(2)
+    host.exclude(1, true)
+    host.remove(1)
+    network.flush()
+    phone(3)
+    expect(players().map((p) => [p.id, p.excluded])).toEqual([
+      [1, false],
+      [2, false],
+    ])
+    host.stop()
+    network.flush()
+
+    startTv()
+    a.rejoin()
+    network.flush()
+    expect(players().map((p) => [p.id, p.excluded])).toEqual([
+      [1, false],
+      [2, false],
+      [3, true],
+    ])
+    expect(JSON.stringify(network.sent)).not.toContain('excluded')
+  })
+
+  it('forgets the marking when the host takes it back before removing', () => {
+    const { network, host, players, phone } = setup()
+    const a = phone(1)
+    host.exclude(1, true)
+    host.remove(1)
+    network.flush()
+    a.rejoin()
+    network.flush()
+    host.exclude(1, false)
+    host.remove(1)
+    network.flush()
+    a.rejoin()
+    network.flush()
+    expect(players()).toMatchObject([{ id: 1, excluded: false }])
+  })
+
   it('cannot remove a player once the game has started', () => {
     const { network, host, players, phone } = setup()
     const a = phone(1)
