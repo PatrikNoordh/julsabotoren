@@ -6,6 +6,8 @@ import type { Phase } from './game.ts'
 /** A game that has something in every field by the time it is in the phase. */
 function playedTo(phase: Phase): Table {
   const game = table(4)
+  game.send({ type: 'name', player: 2, name: 'Nisse' })
+  game.send({ type: 'size', player: 3, size: 'large' })
   game.send({ type: 'exclude', player: 4, excluded: true })
   if (phase === 'lobby') return game
   game.send({ type: 'start' }, picking(2, 3))
@@ -54,7 +56,13 @@ describe('saving', () => {
       '[]',
       '{}',
       saved.slice(0, -1),
-      saved.replace('"version":1', '"version":0'),
+      saved.replace('"version":2', '"version":1'),
+      saved.replace('"language":"sv"', '"language":"de"'),
+      saved.replace('"name":""', '"name":5'),
+      saved.replace('"name":""', `"name":"${'x'.repeat(13)}"`),
+      saved.replace('"character":0', '"character":8'),
+      saved.replace('"character":0', '"character":1'),
+      saved.replace('"size":"medium"', '"size":"huge"'),
       saved.replace('"savedAt":1000', '"savedAt":null'),
       saved.replace('"game":1', '"game":-1'),
       saved.replace('"phase":"reveal"', '"phase":"party"'),

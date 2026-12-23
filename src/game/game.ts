@@ -4,10 +4,18 @@ import { config } from './config.ts'
 
 export type Phase = 'lobby' | 'role' | 'work' | 'meeting' | 'vote' | 'reveal' | 'result'
 export type Difficulty = 'easy' | 'normal' | 'hard'
+/** The size of text and buttons on a phone. */
+export type Size = 'small' | 'medium' | 'large'
+export type Language = 'sv' | 'en'
 
 export interface Player {
   /** The public id, 1 to config.maxPlayers. */
   id: number
+  /** Empty until the player writes one: the screens then show a ready-made name. */
+  name: string
+  /** 0 to config.characters - 1. No two players have the same. */
+  character: number
+  size: Size
   /** Cannot become the saboteur. Never leaves the TV once the game has started. */
   excluded: boolean
   difficulty: Difficulty
@@ -27,6 +35,8 @@ export interface LogEntry {
 /** The TV's state. It holds every secret: only the views in view.ts may leave it. */
 export interface GameState {
   phase: Phase
+  /** Chosen on the TV, for every screen. */
+  language: Language
   /** Counts the games started on this TV. Rounds start over in each, this does not. */
   game: number
   round: number
@@ -50,12 +60,21 @@ export type PhoneEvent = { player: number; id: string; game: number; round: numb
 
 export type GameEvent =
   | PhoneEvent
+  | LobbyEvent
   | { type: 'join'; player: number }
   | { type: 'remove'; player: number }
   | { type: 'exclude'; player: number; excluded: boolean }
+  | { type: 'language'; language: Language }
   | { type: 'start' }
   | { type: 'playAgain' }
   | { type: 'tick' }
+
+/** What a player chooses about themselves. Setting it twice changes nothing. */
+export type LobbyEvent = { player: number } & (
+  | { type: 'name'; name: string }
+  | { type: 'character'; character: number }
+  | { type: 'size'; size: Size }
+)
 
 export interface Context {
   now: number
@@ -66,6 +85,7 @@ export interface Context {
 export function newGame(): GameState {
   return {
     phase: 'lobby',
+    language: 'sv',
     game: 0,
     round: 0,
     endsAt: null,
@@ -90,9 +110,26 @@ function candidates(state: GameState): Player[] {
   return state.players.filter((player) => !player.excluded)
 }
 
-function newPlayer(id: number): Player {
+/** A name from a phone is untrusted: one line, no invisible characters, not too long. */
+export function cleanName(name: string): string {
+  // Whitespace first, so that a line break becomes a space, and again after what was between.
+  const spaced = name.replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '')
+  const visible = spaced.replace(/ +/g, ' ').trim()
+  return [...visible].slice(0, config.maxNameLength).join('').trim()
+}
+
+function freeCharacter(players: Player[]): number {
+  let character = 0
+  while (players.some((player) => player.character === character)) character++
+  return character
+}
+
+function newPlayer(id: number, character: number): Player {
   return {
     id,
+    name: '',
+    character,
+    size: 'medium',
     excluded: false,
     difficulty: 'normal',
     score: 0,
@@ -217,6 +254,25 @@ function act(state: GameState, event: PhoneEvent, now: number): GameState {
   }
 }
 
+/** A player's own choices. Name and character are fixed once the game has started. */
+function choose(state: GameState, event: LobbyEvent): GameState {
+  const player = state.players.find(({ id }) => id === event.player)
+  if (!player) return state
+  if (event.type === 'size') {
+    return player.size === event.size ? state : withPlayer(state, player.id, { size: event.size })
+  }
+  if (state.phase !== 'lobby') return state
+  if (event.type === 'name') {
+    const name = cleanName(event.name)
+    return player.name === name ? state : withPlayer(state, player.id, { name })
+  }
+  const { character } = event
+  const possible =
+    Number.isInteger(character) && character >= 0 && character < config.characters
+  const taken = state.players.some((p) => p.character === character)
+  return possible && !taken ? withPlayer(state, player.id, { character }) : state
+}
+
 /** Returns the same object when the event changes nothing. */
 export function apply(state: GameState, event: GameEvent, context: Context): GameState {
   const inLobby = state.phase === 'lobby'
@@ -226,7 +282,7 @@ export function apply(state: GameState, event: GameEvent, context: Context): Gam
       const free = !state.players.some((player) => player.id === id)
       const possible = Number.isInteger(id) && id >= 1 && id <= config.maxPlayers
       if (!inLobby || !free || !possible) return state
-      const players = [...state.players, newPlayer(id)].sort((a, b) => a.id - b.id)
+      const players = [...state.players, newPlayer(id, freeCharacter(state.players))].sort((a, b) => a.id - b.id)
       return { ...state, players }
     }
     case 'remove': {
@@ -238,16 +294,24 @@ export function apply(state: GameState, event: GameEvent, context: Context): Gam
       if (!inLobby || !player || player.excluded === event.excluded) return state
       return withPlayer(state, player.id, { excluded: event.excluded })
     }
+    case 'name':
+    case 'character':
+    case 'size':
+      return choose(state, event)
+    case 'language':
+      return state.language === event.language ? state : { ...state, language: event.language }
     case 'start':
       return start(state, context)
     case 'playAgain': {
       if (state.phase !== 'result') return state
       const players = state.players.map((player) => ({
-        ...newPlayer(player.id),
+        ...newPlayer(player.id, player.character),
+        name: player.name,
+        size: player.size,
         excluded: player.excluded,
         difficulty: player.difficulty,
       }))
-      return { ...newGame(), game: state.game, players }
+      return { ...newGame(), language: state.language, game: state.game, players }
     }
     case 'tick':
       return state.endsAt !== null && context.now >= state.endsAt

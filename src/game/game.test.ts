@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { config } from './config.ts'
-import { canStart, type GameState, type Phase } from './game.ts'
+import { canStart, cleanName, type GameState, type Phase } from './game.ts'
 import { picking, table, type Table } from './testing.ts'
 
 function started(saboteur = 2, players = 4): Table {
@@ -343,5 +343,92 @@ describe('events that do not fit change nothing', () => {
     expect(game.state.players.map((player) => player.id)).toEqual([1, 3])
     game.send({ type: 'join', player: 2 })
     expect(game.state.players.map((player) => player.id)).toEqual([1, 2, 3])
+  })
+})
+
+describe('the lobby', () => {
+  const player = (game: ReturnType<typeof table>, id: number) =>
+    game.state.players.find((p) => p.id === id)
+
+  it('gives each player that joins a ready-made name and a free character', () => {
+    const game = table(3)
+    expect(game.state.players.map((p) => p.name)).toEqual(['', '', ''])
+    expect(game.state.players.map((p) => p.character)).toEqual([0, 1, 2])
+    game.send({ type: 'character', player: 1, character: 3 })
+    game.send({ type: 'join', player: 4 })
+    expect(player(game, 4)?.character).toBe(0)
+  })
+
+  it('never gives two players the same character: the first to the TV gets it', () => {
+    const game = table(3)
+    game.send({ type: 'character', player: 1, character: 5 })
+    const after = game.state
+    expect(game.send({ type: 'character', player: 2, character: 5 })).toBe(after)
+    expect(player(game, 1)?.character).toBe(5)
+    expect(player(game, 2)?.character).toBe(1)
+  })
+
+  it('takes only characters that exist', () => {
+    const game = table(3)
+    const before = game.state
+    for (const character of [-1, 8, 1.5, Number.NaN]) {
+      expect(game.send({ type: 'character', player: 1, character })).toBe(before)
+    }
+  })
+
+  it('cleans and shortens a name, and takes an empty one as the ready-made one', () => {
+    const game = table(3)
+    game.send({ type: 'name', player: 1, name: '  Lilla \n\t tomten\u202E\u0007  ' })
+    expect(player(game, 1)?.name).toBe('Lilla tomten')
+    game.send({ type: 'name', player: 1, name: 'x'.repeat(500) })
+    expect(player(game, 1)?.name).toBe('x'.repeat(config.maxNameLength))
+    game.send({ type: 'name', player: 1, name: '🎅'.repeat(20) })
+    expect(player(game, 1)?.name).toBe('🎅'.repeat(config.maxNameLength))
+    game.send({ type: 'name', player: 1, name: ' \u200B ' })
+    expect(player(game, 1)?.name).toBe('')
+  })
+
+  it('cleans a name in one go, so that a saved game with it still loads', () => {
+    for (const name of ['a \u200B b', ' \u0007 a \uFEFF\u2028 b \u0007 ', 'abcdefghijk \u200B l']) {
+      expect(cleanName(cleanName(name))).toBe(cleanName(name))
+    }
+    expect(cleanName('a \u200B b')).toBe('a b')
+  })
+
+  it('changes a size at any time, but a name and a character only in the lobby', () => {
+    const game = table(3)
+    game.send({ type: 'size', player: 1, size: 'large' })
+    expect(player(game, 1)?.size).toBe('large')
+    game.send({ type: 'start' })
+    const started = game.state
+    expect(game.send({ type: 'name', player: 1, name: 'Ny' })).toBe(started)
+    expect(game.send({ type: 'character', player: 1, character: 7 })).toBe(started)
+    game.send({ type: 'size', player: 1, size: 'small' })
+    expect(player(game, 1)?.size).toBe('small')
+  })
+
+  it('changes nothing for unknown players or for what is already so', () => {
+    const game = table(3)
+    const before = game.state
+    expect(game.send({ type: 'name', player: 9, name: 'A' })).toBe(before)
+    expect(game.send({ type: 'size', player: 9, size: 'large' })).toBe(before)
+    expect(game.send({ type: 'size', player: 1, size: 'medium' })).toBe(before)
+    expect(game.send({ type: 'name', player: 1, name: '   ' })).toBe(before)
+    expect(game.send({ type: 'character', player: 1, character: 0 })).toBe(before)
+    expect(game.send({ type: 'language', language: 'sv' })).toBe(before)
+  })
+
+  it('starts in Swedish, and keeps the language and the players to the next game', () => {
+    const game = table(3)
+    expect(game.state.language).toBe('sv')
+    game.send({ type: 'language', language: 'en' })
+    game.send({ type: 'name', player: 2, name: 'Nisse' })
+    game.send({ type: 'character', player: 2, character: 6 })
+    game.send({ type: 'size', player: 2, size: 'large' })
+    game.send({ type: 'start' })
+    game.to('result')
+    game.send({ type: 'playAgain' })
+    expect(game.state.language).toBe('en')
+    expect(player(game, 2)).toMatchObject({ name: 'Nisse', character: 6, size: 'large' })
   })
 })

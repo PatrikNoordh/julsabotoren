@@ -5,6 +5,9 @@ export const config = {
   /** How many players must be able to become the saboteur, so that nobody knows who it is. */
   minSaboteurCandidates: 2,
   rounds: 3,
+  /** Characters to pick from. Never fewer than maxPlayers, so that everyone gets one. */
+  characters: 8,
+  maxNameLength: 12,
   /** How long each timed phase lasts, at most. */
   phaseMs: {
     role: 20_000,

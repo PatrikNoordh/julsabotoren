@@ -3,10 +3,11 @@
 // second while a timer runs: what passed since the last save is given back.
 
 import { config } from './config.ts'
-import type { Difficulty, GameState, LogEntry, Phase, Player } from './game.ts'
+import { cleanName } from './game.ts'
+import type { Difficulty, GameState, Language, LogEntry, Phase, Player, Size } from './game.ts'
 
 /** Raise when the state changes shape, so that an old save is not loaded. */
-const version = 1
+const version = 2
 
 const phases: Record<Phase, { timed: boolean }> = {
   lobby: { timed: false },
@@ -18,6 +19,8 @@ const phases: Record<Phase, { timed: boolean }> = {
   result: { timed: false },
 }
 const difficulties: Record<Difficulty, true> = { easy: true, normal: true, hard: true }
+const sizes: Record<Size, true> = { small: true, medium: true, large: true }
+const languages: Record<Language, true> = { sv: true, en: true }
 const logTypes: Record<LogEntry['type'], true> = { task: true, correctVote: true }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -40,6 +43,11 @@ function isPlayer(value: unknown): value is Player {
   return (
     isObject(value) &&
     isId(value.id) &&
+    typeof value.name === 'string' &&
+    cleanName(value.name) === value.name &&
+    isCount(value.character) &&
+    value.character < config.characters &&
+    isKey(sizes, value.size) &&
     typeof value.excluded === 'boolean' &&
     isKey(difficulties, value.difficulty) &&
     isCount(value.score) &&
@@ -62,6 +70,8 @@ function isGameState(value: unknown): value is GameState {
   const isPlayerId = (id: unknown) => isId(id) && ids.has(id)
   return (
     ids.size === players.length &&
+    new Set(players.map((player) => player.character)).size === players.length &&
+    isKey(languages, value.language) &&
     (phase === 'lobby' ? saboteur === null : isPlayerId(saboteur)) &&
     (pointedOut === null || isPlayerId(pointedOut)) &&
     (phases[phase].timed ? Number.isFinite(endsAt) : endsAt === null) &&
