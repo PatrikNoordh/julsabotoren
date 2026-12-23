@@ -52,7 +52,7 @@ The sleigh's target scales with the number of players. All balance values live i
 
 ## Style
 
-Santa's workshop in gingerbread style: warm brown background, icing-white outlines, red and green. Custom graphics in SVG and CSS. Christmassy background music and sound effects from the TV (sound is started with a button press), preferably synthesized so that no external files are needed.
+Santa's workshop in gingerbread style: soft Christmas red background, icing-white outlines, red and green. Custom graphics in SVG and CSS. Christmassy background music and sound effects from the TV (sound is started with a button press), preferably synthesized so that no external files are needed.
 
 ## Prepare for, but do not build
 
