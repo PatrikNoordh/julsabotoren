@@ -131,7 +131,7 @@ export function RoleShown({ role, text }: { role: RoleName; text: Texts }) {
 }
 
 /** The same on every phone, before and after a tap. Only the TV knows whether it did anything. */
-function Globe({ view, text, sending, onSend }: PartProps & { sending: boolean }) {
+export function Globe({ view, text, sending, onSend }: PartProps & { sending: boolean }) {
   const [guard] = useState(() => pressGuard<'globe'>())
   const left = useTimeLeft(view, view.globeWaitMs) ?? 0
   const { waitMs } = config.sabotage
@@ -181,7 +181,7 @@ function Work({ view, text, sending, onSend }: PartProps & { sending: boolean })
   )
 }
 
-function Vote({ view, text, sending, onSend }: PartProps & { sending: boolean }) {
+export function Vote({ view, text, sending, onSend }: PartProps & { sending: boolean }) {
   const [guard] = useState(() => pressGuard<number | 'skip'>())
   const vote = (target: number | 'skip') => ({
     onPointerDown: () => guard.press(target),
