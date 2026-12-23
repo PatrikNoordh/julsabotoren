@@ -278,7 +278,8 @@ describe('events that do not fit change nothing', () => {
   it('from unknown players, and votes for unknown players', () => {
     const game = started()
     game.to('work')
-    expect(game.act(5, { type: 'task' })).toBe(game.state)
+    const working = game.state
+    expect(game.act(5, { type: 'task' })).toBe(working)
     game.to('vote')
     const before = game.state
     expect(game.act(5, { type: 'vote', target: 1 })).toBe(before)
@@ -288,7 +289,7 @@ describe('events that do not fit change nothing', () => {
   it('sent twice', () => {
     const game = started()
     game.to('work')
-    const event = { type: 'task', player: 1, id: 'same', round: 1 } as const
+    const event = { type: 'task', player: 1, id: 'same', game: 1, round: 1 } as const
     game.send(event)
     const before = game.state
     expect(before.sleigh).toBe(1)
@@ -301,7 +302,21 @@ describe('events that do not fit change nothing', () => {
     game.to('role')
     game.to('vote')
     const before = game.state
-    expect(game.send({ type: 'vote', target: 3, player: 1, id: 'late', round: 1 })).toBe(before)
+    expect(game.send({ type: 'vote', target: 3, player: 1, id: 'late', game: 1, round: 1 })).toBe(before)
+  })
+
+  it('meant for an earlier game, in the same round and phase', () => {
+    const game = started()
+    game.to('vote')
+    const vote = { type: 'vote', target: 3, player: 1, id: 'old', game: 1, round: 1 } as const
+    game.send(vote)
+    expect(game.state.players[0]?.vote).toBe(3)
+    game.to('result')
+    game.send({ type: 'playAgain' })
+    game.send({ type: 'start' })
+    game.to('vote')
+    const before = game.state
+    expect(game.send(vote)).toBe(before)
   })
 
   it('after the time is up, before the TV has moved on', () => {

@@ -18,6 +18,8 @@ export interface Result {
 /** What the TV and every phone may all know. */
 interface Shared {
   phase: Phase
+  /** A phone sends both back with each event, so that a late one cannot count later. */
+  game: number
   round: number
   /** Left, not a clock time, because phone clocks differ. */
   timeLeftMs: number | null
@@ -55,9 +57,10 @@ function result({ phase, saboteur, pointedOut, sleigh, target }: GameState): Res
 }
 
 function shared(state: GameState, now: number): Shared {
-  const { phase, round, endsAt, pointedOut, saboteur } = state
+  const { phase, game, round, endsAt, pointedOut, saboteur } = state
   return {
     phase,
+    game,
     round,
     timeLeftMs: endsAt === null ? null : Math.max(0, endsAt - now),
     reveal:

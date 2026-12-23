@@ -27,6 +27,8 @@ export interface LogEntry {
 /** The TV's state. It holds every secret: only the views in view.ts may leave it. */
 export interface GameState {
   phase: Phase
+  /** Counts the games started on this TV. Rounds start over in each, this does not. */
+  game: number
   round: number
   /** When the phase ends, on the TV's clock. Null when it has no timer. */
   endsAt: number | null
@@ -42,7 +44,7 @@ export interface GameState {
  * Sent by a phone. The TV fills in `player` from the channel the event came on, never from
  * what the phone wrote. `id` stays the same when the phone sends the event again.
  */
-export type PhoneEvent = { player: number; id: string; round: number } & (
+export type PhoneEvent = { player: number; id: string; game: number; round: number } & (
   { type: 'looked' } | { type: 'task' } | { type: 'vote'; target: number | 'skip' }
 )
 
@@ -64,6 +66,7 @@ export interface Context {
 export function newGame(): GameState {
   return {
     phase: 'lobby',
+    game: 0,
     round: 0,
     endsAt: null,
     players: [],
@@ -172,6 +175,7 @@ function start(state: GameState, { now, random }: Context): GameState {
   const saboteur = able[Math.floor(random() * able.length)].id
   const fresh: GameState = {
     ...state,
+    game: state.game + 1,
     saboteur,
     sleigh: 0,
     target: config.tasksPerPlayer * state.players.length,
@@ -183,7 +187,8 @@ function start(state: GameState, { now, random }: Context): GameState {
 
 function act(state: GameState, event: PhoneEvent, now: number): GameState {
   const player = state.players.find(({ id }) => id === event.player)
-  if (!player || event.round !== state.round || player.seen.includes(event.id)) return state
+  if (!player || event.game !== state.game || event.round !== state.round) return state
+  if (player.seen.includes(event.id)) return state
   if (state.endsAt === null || now >= state.endsAt) return state
   const seen = [...player.seen, event.id]
 
@@ -242,7 +247,7 @@ export function apply(state: GameState, event: GameEvent, context: Context): Gam
         excluded: player.excluded,
         difficulty: player.difficulty,
       }))
-      return { ...newGame(), players }
+      return { ...newGame(), game: state.game, players }
     }
     case 'tick':
       return state.endsAt !== null && context.now >= state.endsAt

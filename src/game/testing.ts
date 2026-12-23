@@ -9,7 +9,7 @@ export interface Table {
   state: GameState
   now: number
   send(event: GameEvent, random?: number): GameState
-  /** A phone event with a fresh id, in the current round. */
+  /** A phone event with a fresh id, in the current game and round. */
   act(player: number, action: Action): GameState
   /** Lets the current phase's timer run out. */
   timeUp(): GameState
@@ -27,7 +27,8 @@ export function table(players = 4): Table {
       return self.state
     },
     act(player, action) {
-      const event: PhoneEvent = { ...action, player, id: `event-${++next}`, round: self.state.round }
+      const { game, round } = self.state
+      const event: PhoneEvent = { ...action, player, id: `event-${++next}`, game, round }
       return self.send(event)
     },
     timeUp() {

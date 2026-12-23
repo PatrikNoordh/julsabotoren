@@ -119,9 +119,19 @@ describe('a player is sent', () => {
   it('the ids of its own events that counted, so the phone can stop sending them', () => {
     const game = playing()
     game.to('work')
-    game.send({ type: 'task', player: 1, id: 'mine', round: 1 })
+    game.send({ type: 'task', player: 1, id: 'mine', game: 1, round: 1 })
     expect(playerView(game.state, 1, game.now)?.seen).toContain('mine')
     expect(playerView(game.state, 2, game.now)?.seen).not.toContain('mine')
+  })
+
+  it('the number of the game, which goes up with each start', () => {
+    const game = playing()
+    expect(playerView(game.state, 1, game.now)?.game).toBe(1)
+    game.to('result')
+    game.send({ type: 'playAgain' })
+    game.send({ type: 'start' })
+    expect(playerView(game.state, 1, game.now)?.game).toBe(2)
+    expect(tvView(game.state, game.now).game).toBe(2)
   })
 
   it('its difficulty and whether it has looked or voted', () => {
