@@ -17,7 +17,7 @@ const tvSize = { width: 1920, height: 1080 }
 const problems = []
 
 /** Only for this run: src/game/config.ts keeps the real times. */
-const times = { role: 25_000, work: 35_000, meeting: 9_000, vote: 20_000, reveal: 7_000 }
+const times = { role: 25_000, work: 50_000, meeting: 9_000, vote: 20_000, reveal: 7_000 }
 const shortTimes = {
   name: 'short-times',
   transform(code, id) {
@@ -300,9 +300,37 @@ async function until(read, wanted, timeout = 15_000) {
   return false
 }
 
-async function vote(phones, target) {
+const globe = ({ page }) => page.getByTestId('globe')
+const waitLeft = async (phone) => Number(await globe(phone).locator('.seconds').innerText())
+
+/** Holds a finger on the screen from before the vote buttons are there, and lifts it on one. */
+async function restingFinger({ page }, at) {
+  const cdp = await page.context().newCDPSession(page)
+  await page.evaluate(() => {
+    window.clicked = []
+    document.addEventListener(
+      'click',
+      (event) => window.clicked.push(event.target.closest('button')?.dataset.testid),
+      true,
+    )
+  })
+  const x = at.x + at.width / 2
+  const y = at.y + at.height / 2
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  return {
+    async lift() {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await sleep(500)
+      await cdp.detach()
+      return page.evaluate(() => window.clicked)
+    },
+  }
+}
+
+/** `ids` are the public ids of the phones, when some have left. */
+async function vote(phones, target, ids) {
   for (const [index, { page }] of phones.entries()) {
-    const id = index + 1
+    const id = ids?.[index] ?? index + 1
     const choice = target === undefined || target === id ? 'skip' : target
     await page.getByTestId(`vote-${choice}`).tap()
   }
@@ -415,10 +443,45 @@ async function games(browser, address) {
   await sleep(5000)
   check((await count(tv)) === 4, 'and only once')
 
+  const elfPhone = phones[saboteur % 3]
+  const saboteurPhone = phones[saboteur - 1]
+  const buttons = await Promise.all(phones.map((phone) => globe(phone).evaluate((b) => b.outerHTML)))
+  check(new Set(buttons).size === 1, 'every phone has the same snow globe')
+  await globe(elfPhone).tap()
+  check(await globe(elfPhone).isDisabled(), 'an elf’s globe waits after a tap')
+  await snap([elfPhone], '16b-elf-globe')
+  await sleep(config.sabotage.delayMs.max + 1500)
+  check((await count(tv)) === 4, 'and nothing happens to the sleigh')
+  check((await tv.page.getByTestId('crash').count()) === 0, 'or on the TV')
+
+  await globe(saboteurPhone).tap()
+  check(await globe(saboteurPhone).isDisabled(), 'the saboteur’s globe waits the same way')
+  const left1 = await waitLeft(saboteurPhone)
+  check(left1 >= config.sabotage.waitMs / 1000 - 1, `with the whole wait ahead (${left1} s)`)
+  await snap([saboteurPhone], '16c-saboteur-globe')
+  // The TV is reloaded while the drop waits.
+  await tv.page.reload()
+  check(await reaches([tv], 'work'), 'a TV reloaded while a drop waits goes on')
+  check(await until(() => count(tv), 0, 9000), 'and the sleigh drops, to nothing but not below')
+  check(await settles(tv.page.getByTestId('crash')), 'with something to see on the TV')
+  await snap([tv], '16d-drop')
+  await saboteurPhone.page.reload()
+  check(await reaches([saboteurPhone], 'work'), 'the saboteur’s phone is reloaded')
+  check(
+    (await globe(saboteurPhone).isDisabled()) && (await waitLeft(saboteurPhone)) < left1,
+    'and its globe still waits, with less left',
+  )
+  await openPresent(elfPhone)
+  check(await until(() => count(tv), 1), 'the elves go on filling the sleigh')
+
   check(await reaches(everyone(), 'meeting'), 'the meeting follows when the time is up')
   check(
-    await settles(tv.page.getByText(text.roundPresents.replace('{n}', '4'))),
+    await settles(tv.page.getByText(text.roundPresents.replace('{n}', '5'))),
     'the TV tells what happened in the round',
+  )
+  check(
+    await settles(tv.page.getByText(text.roundSabotages.replace('{n}', '1'))),
+    'and that there was one sabotage, of two taps on the globe',
   )
   await snap(everyone(), '17-meeting')
   await fits(tv, phones, 'meeting')
@@ -430,6 +493,7 @@ async function games(browser, address) {
   check(await reaches(everyone(), 'vote'), 'then the vote')
   await snap(everyone(), '18-vote')
   await fits(tv, phones, 'vote')
+  const skipAt = await first.page.getByTestId('vote-skip').boundingBox()
   await first.page.getByTestId('vote-skip').tap()
   check(await settles(first.page.getByText(text.voteIn)), 'a phone shows that the vote is in')
   await first.page.reload()
@@ -451,7 +515,15 @@ async function games(browser, address) {
   const again = []
   for (const phone of phones) again.push(await look(phone))
   check(again.join() === roles.join(), 'every phone has the same role as before, after reloads')
+  check(await reaches(everyone(), 'meeting', 80_000), 'round 2 reaches the meeting')
+  const finger = await restingFinger(first, skipAt)
   check(await reaches(everyone(), 'vote'), 'round 2 reaches the vote')
+  const clicked = await finger.lift()
+  check(clicked.includes('vote-skip'), 'a resting finger lifts on a vote button, which clicks')
+  check(
+    (await first.page.getByTestId('vote-skip').count()) === 1,
+    'and no vote is cast by it',
+  )
   await vote(phones, saboteur)
   check(await reaches(everyone(), 'reveal', 8_000), 'and the reveal')
   await tv.page.reload()
@@ -469,20 +541,36 @@ async function games(browser, address) {
   await first.page.reload()
   check(await reaches([first], 'result'), 'and so does a phone')
 
-  // Game 2: phone 3 is gone for good, nobody opens a present, and everyone skips.
+  // Game 2: an elf is gone for good, the saboteur uses the globe, and everyone skips.
   await tv.page.getByTestId('play-again').click()
   check(await settles(tv.page.getByTestId('player'), 3), '"Play again" keeps the players')
   await snap([tv, first], '23-lobby-again')
   await tv.page.locator('button.start').click()
-  check(await reaches([tv, first, second], 'role'), 'the second game starts')
-  await third.page.close()
-  const left2 = [first, second]
+  check(await reaches(everyone(), 'role'), 'the second game starts')
+  const roles2 = []
+  for (const phone of phones) roles2.push(await look(phone))
+  const saboteur2 = roles2.indexOf('saboteur') + 1
+  const gone = saboteur2 === 3 ? 2 : 3
+  const ids = [1, 2, 3].filter((id) => id !== gone)
+  const left2 = ids.map((id) => phones[id - 1])
+  const sabotaging = phones[saboteur2 - 1]
+  check(await reaches(everyone(), 'work', 10_000), 'the second game reaches work')
+  for (let n = 0; n < 5; n++) for (const phone of left2) await openPresent(phone)
+  check(await until(() => count(tv), 10), 'ten presents are in the sleigh')
+  await phones[gone - 1].page.close()
+  await globe(sabotaging).tap()
+  check(await until(() => count(tv), 2, 9000), 'the saboteur’s globe takes eight of them')
+  await snap([tv, ...left2], '24-sabotaged')
   for (let round = 1; round <= config.rounds; round++) {
-    check(await reaches([tv, ...left2], 'role'), `game 2, round ${round}: role`)
-    for (const phone of left2) await look(phone)
-    check(await reaches([tv, ...left2], 'vote', 80_000), `round ${round}: the timers go on to the vote`)
-    if (round === 1) await snap([tv], '24-one-away')
-    await vote(left2)
+    if (round > 1) {
+      check(await reaches([tv, ...left2], 'role'), `game 2, round ${round}: role`)
+      for (const phone of left2) await look(phone)
+      check(await reaches([tv, ...left2], 'work', 40_000), `round ${round}: work`)
+      await globe(sabotaging).tap()
+    }
+    check(await reaches([tv, ...left2], 'vote', 90_000), `round ${round}: the timers go on to the vote`)
+    if (round === 1) await snap([tv], '24b-one-away')
+    await vote(left2, undefined, ids)
     check(await reaches([tv, ...left2], 'reveal', 40_000), `round ${round}: and to the reveal`)
   }
   check(await reaches([tv, ...left2], 'result'), 'a player gone for good does not stop the game')

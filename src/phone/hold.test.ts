@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { config } from '../game/config.ts'
-import { hideWhenAway, holdToLook } from './hold.ts'
+import { hideWhenAway, holdToLook, pressGuard } from './hold.ts'
 
 function held() {
   const show = vi.fn<(held: boolean) => void>()
@@ -62,5 +62,25 @@ describe('holding the role button', () => {
     win.dispatchEvent(new Event('blur'))
     doc.dispatchEvent(new Event('visibilitychange'))
     expect(up()).toBe(true)
+  })
+})
+
+describe('a press that must start on its own button', () => {
+  it('counts a tap that began there, once', () => {
+    const guard = pressGuard<number | 'skip'>()
+    guard.press(2)
+    expect(guard.take(2, 1)).toBe(true)
+    expect(guard.take(2, 1)).toBe(false)
+  })
+
+  it('does not count a finger that was already on the screen, or came from another button', () => {
+    const guard = pressGuard<number | 'skip'>()
+    expect(guard.take(2, 1)).toBe(false)
+    guard.press(3)
+    expect(guard.take('skip', 1)).toBe(false)
+  })
+
+  it('counts a key press, which has no finger', () => {
+    expect(pressGuard<number>().take(2, 0)).toBe(true)
   })
 })

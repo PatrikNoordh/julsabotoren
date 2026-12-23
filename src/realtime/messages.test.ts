@@ -63,6 +63,8 @@ describe('messages', () => {
   it('refuses a broken view', () => {
     const view = started()
     const broken: Partial<Record<keyof typeof view, unknown>>[] = [
+      { globeWaitMs: -1 },
+      { globeWaitMs: null },
       { phase: 'party' },
       { language: 'de' },
       { game: -1 },
@@ -122,6 +124,7 @@ describe('phone events', () => {
   it('are read, holding only what the rules know', () => {
     expect(parseEvent('looked', { ...sent, player: 9 })).toEqual({ ...sent, type: 'looked' })
     expect(parseEvent('task', { ...sent, type: 'vote' })).toEqual({ ...sent, type: 'task' })
+    expect(parseEvent('globe', { ...sent, role: 'saboteur' })).toEqual({ ...sent, type: 'globe' })
     for (const target of ['skip', 1, config.maxPlayers]) {
       expect(parseEvent('vote', { ...sent, target })).toEqual({ ...sent, type: 'vote', target })
     }

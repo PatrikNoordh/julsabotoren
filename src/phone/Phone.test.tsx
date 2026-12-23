@@ -4,6 +4,7 @@ import { picking, table } from '../game/testing.ts'
 import { playerView } from '../game/view.ts'
 import { notJoined, type PlayerState } from '../realtime/player.ts'
 import { theme } from '../themes/workshop/theme.ts'
+import { RoleShown } from './Game.tsx'
 import { PlayerScreen } from './Phone.tsx'
 
 const screen = (state: PlayerState) =>
@@ -150,5 +151,54 @@ describe('PlayerScreen during a game', () => {
     expect(html).toContain(theme.pictures.phases.result)
     expect(html).toContain(text.saboteurWins)
     expect(html).toContain(text.theSaboteur.replace('{name}', text.readyNames[1] ?? ''))
+  })
+})
+
+describe('the snow globe on a phone', () => {
+  const text = theme.texts.sv
+  const globe = (html: string) => button(html, 'globe')
+
+  /** Player 1 at work, before a tap, with one on its way and after the TV has taken it. */
+  function atWork(saboteur: number) {
+    const game = table(3)
+    game.send({ type: 'start' }, picking(saboteur, 3))
+    game.to('work')
+    const state = (): PlayerState => ({
+      ...notJoined,
+      connected: true,
+      view: playerView(game.state, 1, game.now),
+    })
+    const before = screen(state())
+    const onItsWay = screen({ ...state(), pending: ['globe'] })
+    game.act(1, { type: 'globe' })
+    return { before, onItsWay, after: screen(state()) }
+  }
+
+  it('is on every work screen, with the same markup for the saboteur as for an elf', () => {
+    const saboteur = atWork(1)
+    expect(saboteur).toEqual(atWork(2))
+    expect(globe(saboteur.before)).not.toBe('')
+    expect(globe(saboteur.before)).not.toContain('disabled')
+  })
+
+  it('waits the same way from the tap on', () => {
+    const { onItsWay, after } = atWork(2)
+    for (const html of [onItsWay, after]) {
+      expect(globe(html)).toContain('disabled')
+      expect(html).toContain('class="wait"')
+    }
+    expect(onItsWay).toBe(after)
+  })
+
+  it('is explained in the saboteur’s held role picture, and nowhere else', () => {
+    const shown = (role: 'elf' | 'saboteur') =>
+      renderToStaticMarkup(<RoleShown role={role} text={text} />)
+    expect(shown('saboteur')).toContain('snow-globe')
+    expect(shown('saboteur')).toContain(`aria-label="${text.roleHints.saboteur}"`)
+    expect(shown('elf')).not.toContain('snow-globe')
+    expect(shown('elf')).toContain(`aria-label="${text.roleHints.elf}"`)
+    for (const phase of ['role', 'meeting', 'vote', 'reveal', 'result'] as const) {
+      expect(inPhase(phase, 1)).not.toContain('snow-globe')
+    }
   })
 })

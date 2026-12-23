@@ -1,5 +1,5 @@
 // The TV saves its state so that a reload does not end the game. A loaded phase gets back the
-// time that was left when it was saved. So the TV saves on every change, and about once a
+// time that was left when it was saved, and so do the waits and drops. So the TV saves on every change, and about once a
 // second while a timer runs: what passed since the last save is given back.
 
 import { config } from './config.ts'
@@ -7,7 +7,7 @@ import { cleanName } from './game.ts'
 import type { Difficulty, GameState, Language, LogEntry, Phase, Player, Size } from './game.ts'
 
 /** Raise when the state changes shape, so that an old save is not loaded. */
-const version = 3
+const version = 4
 
 const phases: Record<Phase, { timed: boolean }> = {
   lobby: { timed: false },
@@ -21,7 +21,11 @@ const phases: Record<Phase, { timed: boolean }> = {
 const difficulties: Record<Difficulty, true> = { easy: true, normal: true, hard: true }
 const sizes: Record<Size, true> = { small: true, medium: true, large: true }
 const languages: Record<Language, true> = { sv: true, en: true }
-const logTypes: Record<LogEntry['type'], true> = { task: true, correctVote: true }
+const logTypes: Record<LogEntry['type'], true> = {
+  task: true,
+  correctVote: true,
+  sabotage: true,
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -55,7 +59,8 @@ function isPlayer(value: unknown): value is Player {
     (value.vote === null || value.vote === 'skip' || isId(value.vote)) &&
     Array.isArray(value.seen) &&
     value.seen.every((id) => typeof id === 'string') &&
-    Number.isFinite(value.taskAt)
+    Number.isFinite(value.taskAt) &&
+    Number.isFinite(value.globeAt)
   )
 }
 
@@ -65,7 +70,7 @@ function isLogEntry(value: unknown): value is LogEntry {
 
 function isGameState(value: unknown): value is GameState {
   if (!isObject(value)) return false
-  const { phase, players, saboteur, pointedOut, endsAt, log } = value
+  const { phase, players, saboteur, pointedOut, endsAt, drops, log } = value
   if (!isKey(phases, phase) || !Array.isArray(players) || !players.every(isPlayer)) return false
   const ids = new Set(players.map((player) => player.id))
   const isPlayerId = (id: unknown) => isId(id) && ids.has(id)
@@ -80,6 +85,10 @@ function isGameState(value: unknown): value is GameState {
     isCount(value.round) &&
     isCount(value.sleigh) &&
     isCount(value.target) &&
+    Array.isArray(drops) &&
+    drops.every((at) => Number.isFinite(at)) &&
+    // Work ends with every drop made, so none can wait in another phase.
+    (phase === 'work' || drops.length === 0) &&
     Array.isArray(log) &&
     log.every(isLogEntry)
   )
@@ -101,5 +110,12 @@ export function loadGame(text: string, now: number): GameState | null {
   const { savedAt, state } = saved
   if (typeof savedAt !== 'number' || !Number.isFinite(savedAt) || !isGameState(state)) return null
   if (state.endsAt === null) return state
-  return { ...state, endsAt: now + Math.max(0, state.endsAt - savedAt) }
+  // The waits and the drops move with the time, so that they have as much left as the phase.
+  const away = now - savedAt
+  return {
+    ...state,
+    endsAt: now + Math.max(0, state.endsAt - savedAt),
+    players: state.players.map((player) => ({ ...player, globeAt: player.globeAt + away })),
+    drops: state.drops.map((at) => at + away),
+  }
 }

@@ -80,7 +80,8 @@ export function hostRoom(
     const view = playerView(state, link.id, Date.now())
     if (!view) return
     const next = { ...view, seen: [...view.seen, ...link.heard] }
-    const sent = JSON.stringify({ ...next, timeLeftMs: null })
+    // What only counts down is no change: the phone counts that itself.
+    const sent = JSON.stringify({ ...next, timeLeftMs: null, globeWaitMs: null })
     if (!link.answer && sent === link.sent) return
     link.channel?.send('view', next)
     Object.assign(link, { sent, sentAt: Date.now(), answer: false })
@@ -100,6 +101,19 @@ export function hostRoom(
     sendView(link)
   }
 
+  let dropTimer: ReturnType<typeof setTimeout> | undefined
+
+  /** The sleigh drops when it is due, not at the next whole second. */
+  function awaitDrop() {
+    clearTimeout(dropTimer)
+    if (closed || state.drops.length === 0) return
+    const wait = Math.max(0, Math.min(...state.drops) - Date.now())
+    dropTimer = setTimeout(() => {
+      // A timer can fire a moment early. Then nothing was due yet, and it waits again.
+      if (!act({ type: 'tick' })) awaitDrop()
+    }, wait)
+  }
+
   /** Saves, then tells the phones, then the screen. False when the events changed nothing. */
   function act(...events: GameEvent[]): boolean {
     let next = state
@@ -107,6 +121,7 @@ export function hostRoom(
     if (next === state) return false
     state = next
     save()
+    awaitDrop()
     links.forEach(sendView)
     changed()
     return true
@@ -196,6 +211,7 @@ export function hostRoom(
   })
   save()
   changed()
+  awaitDrop()
 
   const timer = setInterval(() => {
     if (state.endsAt === null) return
@@ -238,6 +254,7 @@ export function hostRoom(
     stop() {
       closed = true
       clearInterval(timer)
+      clearTimeout(dropTimer)
       transport.close()
     },
   }

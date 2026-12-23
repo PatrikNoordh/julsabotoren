@@ -1,10 +1,12 @@
+import { isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { picking, table } from '../game/testing.ts'
 import { config } from '../game/config.ts'
 import { canStart } from '../game/game.ts'
-import { tvView } from '../game/view.ts'
+import { tvView, type TvView } from '../game/view.ts'
 import { theme } from '../themes/workshop/theme.ts'
+import { Game } from './Game.tsx'
 import { TvScreen } from './Tv.tsx'
 
 const actions = {
@@ -28,6 +30,14 @@ function screen(game: ReturnType<typeof table>, online = [1, 2]) {
 }
 
 const startButton = (html: string) => html.match(/<button[^>]*class="start"[^>]*>/)?.[0] ?? ''
+
+/** The sleigh among what the TV renders. React keeps its state while its key is the same. */
+function sleighIn(node: ReactNode): ReactElement | null {
+  if (Array.isArray(node)) return node.map(sleighIn).find((found) => found !== null) ?? null
+  if (!isValidElement<{ children?: ReactNode }>(node)) return null
+  if (typeof node.type === 'function' && node.type.name === 'Sleigh') return node
+  return sleighIn(node.props.children)
+}
 
 describe('TvScreen', () => {
   const text = theme.texts.sv
@@ -91,6 +101,88 @@ describe('TvScreen', () => {
     expect(screen(game)).not.toContain(theme.pictures.voteIn)
     game.act(2, { type: 'vote', target: 'skip' })
     expect(screen(game).split(theme.pictures.voteIn)).toHaveLength(2)
+  })
+
+  it('shows at the meeting how many sabotages there were, as pictures and a number', () => {
+    const meeting = (taps: number) => {
+      const game = table(3)
+      game.send({ type: 'start' }, picking(2, 3))
+      game.to('work')
+      for (let tap = 0; tap < taps; tap++) {
+        game.act(2, { type: 'globe' })
+        game.now += config.sabotage.waitMs
+        game.send({ type: 'tick' })
+      }
+      game.to('meeting')
+      return screen(game)
+    }
+    for (const taps of [0, 1, 3]) {
+      const html = meeting(taps)
+      expect(html).toContain(text.roundSabotages.replace('{n}', String(taps)))
+      expect(html).toContain(`<strong>${taps}</strong>`)
+      expect(html.split(theme.pictures.sabotage)).toHaveLength(Math.max(1, taps) + 1)
+    }
+  })
+
+  it('shows one row of presents at most at the meeting, and the whole number', () => {
+    const game = table(3)
+    game.send({ type: 'start' })
+    game.to('work')
+    game.tasks(1, 40)
+    game.to('meeting')
+    const row = screen(game).match(/<p class="made">.*?<\/p>/)?.[0] ?? ''
+    expect(row.split(theme.pictures.present)).toHaveLength(25 + 1)
+    expect(screen(game)).toContain(text.roundPresents.replace('{n}', '40'))
+  })
+
+  it('starts the sleigh over each round, so that a reload cannot mute a later drop', () => {
+    const game = table(3)
+    game.send({ type: 'start' })
+    const actions = { onPlayAgain: () => {}, onNewRoom: () => {} }
+    const key = () =>
+      sleighIn(Game({ view: tvView(game.state, game.now), online: [], text, ...actions }))?.key
+    game.to('work')
+    const first = key()
+    game.to('meeting')
+    expect(key()).toBe(first)
+    game.to('role')
+    expect(key()).not.toBe(first)
+  })
+
+  it('shows a drop that happens in front of it, and none from before', () => {
+    const game = table(3)
+    game.send({ type: 'start' }, picking(2, 3))
+    game.to('work')
+    const before = tvView(game.state, game.now)
+    game.act(2, { type: 'globe' })
+    game.now += config.sabotage.delayMs.max
+    game.send({ type: 'tick' })
+    const after = tvView(game.state, game.now)
+    const actions = { onPlayAgain: () => {}, onNewRoom: () => {} }
+    const sleigh = sleighIn(Game({ view: before, online: [], text, ...actions }))!
+    const Sleigh = sleigh.type as (props: { view: TvView; text: typeof text }) => ReactNode
+    /** The same sleigh, first given one view and then the next. */
+    function Watching({ views }: { views: TvView[] }) {
+      const [step, setStep] = useState(0)
+      const shown = Sleigh({ view: views[step]!, text })
+      if (step < views.length - 1) setStep(step + 1)
+      return shown
+    }
+    const watched = (...views: TvView[]) => renderToStaticMarkup(<Watching views={views} />)
+    expect(watched(before, after)).toContain('data-testid="crash"')
+    expect(watched(after)).not.toContain('data-testid="crash"')
+  })
+
+  it('shows nothing of a tap on the snow globe until the sleigh drops', () => {
+    const tapped = (player: number | null) => {
+      const game = table(3)
+      game.send({ type: 'start' }, picking(2, 3))
+      game.to('work')
+      if (player) game.act(player, { type: 'globe' })
+      return screen(game)
+    }
+    expect(tapped(2)).toBe(tapped(null))
+    expect(tapped(1)).toBe(tapped(null))
   })
 
   it('reveals who was pointed out, and at the end offers to play again', () => {

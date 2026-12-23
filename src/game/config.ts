@@ -16,8 +16,17 @@ export const config = {
     vote: 30_000,
     reveal: 8_000,
   },
-  /** The sleigh's target is this many tasks per player, over the whole game. */
-  tasksPerPlayer: 25,
+  /** The sleigh's target is this many tasks per player, over the whole game. balance.test.ts
+   *  shows what it rests on. */
+  tasksPerPlayer: 60,
+  sabotage: {
+    /** What one drop takes, per player in the game, so that it weighs the same at any size. */
+    takesPerPlayer: 2.5,
+    /** Every player waits this long between two taps on the snow globe. */
+    waitMs: 20_000,
+    /** The sleigh drops this long after the tap, so that the TV does not point at anyone. */
+    delayMs: { min: 3_000, max: 6_000 },
+  },
   score: {
     task: 1,
     correctVote: 5,
