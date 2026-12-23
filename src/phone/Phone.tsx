@@ -25,6 +25,10 @@ function Player({ connect, room }: { connect: Connect; room: string }) {
     return () => joined.leave()
   }, [connect, room])
 
+  return <PlayerScreen state={state} onTap={() => session.current?.tap()} />
+}
+
+export function PlayerScreen({ state, onTap }: { state: PlayerState; onTap: () => void }) {
   const { view, connected } = state
   if (!view) return <Notice picture={theme.pictures.connecting} text={text.connecting} />
   const mark = theme.marks[view.publicId - 1]
@@ -33,7 +37,7 @@ function Player({ connect, room }: { connect: Connect; room: string }) {
       <span className="mark" style={{ color: mark?.color }} aria-label={`${text.player} ${view.publicId}`}>
         {mark?.symbol}
       </span>
-      <button type="button" data-testid="tap" disabled={!connected} onClick={() => session.current?.tap()}>
+      <button type="button" data-testid="tap" disabled={!connected} onClick={onTap}>
         <span className="picture" role="img" aria-label={text.tap}>
           {connected ? theme.pictures.present : theme.pictures.connecting}
         </span>

@@ -54,9 +54,7 @@ export function hostRoom(transport: Transport, room: string, onChange: (state: H
         sendView(seat)
       },
       onPresence(present) {
-        const cameBack = present && !seat.online
         seat.online = present
-        if (cameBack) sendView(seat)
         changed()
       },
       onMessage(event, payload) {

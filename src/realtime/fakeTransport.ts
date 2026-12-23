@@ -46,6 +46,12 @@ export function fakeNetwork() {
     flush() {
       while (queue.length > 0) queue.shift()?.()
     },
+    /** The device loses its channels, or gets them back. */
+    connection(owner: Transport, up: boolean) {
+      for (const channel of channels) {
+        if (channel.owner === owner) queue.push(() => channel.handlers.onStatus(up))
+      }
+    },
     device(): Transport {
       const transport: Transport = {
         open(topic, handlers) {

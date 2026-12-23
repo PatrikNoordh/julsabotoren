@@ -87,6 +87,34 @@ describe('joining', () => {
     expect(tv.state.players).toEqual([{ publicId: 1, online: true, taps: 1 }])
   })
 
+  it('sends no view before the channel is ready, and one seat per secret', () => {
+    const { network, tv } = setup()
+    const stranger = network.device()
+    stranger.post(inboxTopic(room), 'join', { secret: secretOf(1) })
+    stranger.post(inboxTopic(room), 'join', { secret: secretOf(1) })
+    network.flush()
+    expect(network.sent.filter((m) => m.event === 'view')).toHaveLength(1)
+    expect(tv.state.players).toHaveLength(1)
+  })
+
+  it('stops asking once the TV has answered', () => {
+    const { network, phone } = setup()
+    phone(1)
+    const asked = network.sent.length
+    vi.advanceTimersByTime(config.joinRetryMs * 3)
+    expect(network.sent).toHaveLength(asked)
+  })
+
+  it('stops asking when the phone leaves before the TV has answered', () => {
+    const network = fakeNetwork()
+    const session = joinRoom(network.device(), room, secretOf(1), () => {})
+    network.flush()
+    session.leave()
+    const asked = network.sent.length
+    vi.advanceTimersByTime(config.joinRetryMs * 3)
+    expect(network.sent).toHaveLength(asked)
+  })
+
   it('takes no more players than the game allows, and ignores a broken join', () => {
     const { network, tv, phone } = setup()
     const stranger = network.device()
@@ -99,6 +127,44 @@ describe('joining', () => {
     const extra = phone(9)
     expect(tv.state.players).toHaveLength(config.maxPlayers)
     expect(extra.seen.state.view).toBeNull()
+  })
+})
+
+describe('a lost connection', () => {
+  it('shows on the phone, stops its taps and its questions, and ends with a fresh view', () => {
+    const { network, phone } = setup()
+    const a = phone(1)
+    network.connection(a.device, false)
+    network.flush()
+    expect(a.seen.state).toEqual({ connected: false, view: { publicId: 1, taps: 0 } })
+
+    const before = network.sent.length
+    a.tap()
+    vi.advanceTimersByTime(config.joinRetryMs * 3)
+    expect(network.sent).toHaveLength(before)
+
+    network.connection(a.device, true)
+    network.flush()
+    expect(a.seen.state.connected).toBe(true)
+  })
+
+  it('stops a phone that is still asking from asking', () => {
+    const network = fakeNetwork()
+    const device = network.device()
+    joinRoom(device, room, secretOf(1), () => {})
+    network.flush()
+    network.connection(device, false)
+    network.flush()
+    const asked = network.sent.length
+    vi.advanceTimersByTime(config.joinRetryMs * 3)
+    expect(network.sent).toHaveLength(asked)
+  })
+
+  it('shows on the TV until its inbox is back', () => {
+    const { network, tvDevice, tv } = setup()
+    network.connection(tvDevice, false)
+    network.flush()
+    expect(tv.state.ready).toBe(false)
   })
 })
 

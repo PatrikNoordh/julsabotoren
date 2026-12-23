@@ -7,6 +7,8 @@ describe('supabaseConnector', () => {
     expect(supabaseConnector('https://example.supabase.co', '')).toBeNull()
     expect(supabaseConnector('', 'key')).toBeNull()
     expect(supabaseConnector('not an address', 'key')).toBeNull()
+    expect(supabaseConnector('https://', 'key')).toBeNull()
+    expect(supabaseConnector('ftp://example.com', 'key')).toBeNull()
   })
 
   it('can connect with both', () => {

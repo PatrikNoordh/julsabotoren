@@ -18,6 +18,14 @@ describe('loadSecret', () => {
     expect(loadSecret(() => storage)).toBe(first)
   })
 
+  it('replaces a saved value that is not a secret', () => {
+    const storage = memory()
+    storage.setItem('julsabotoren.secret', 'broken')
+    const made = loadSecret(() => storage)
+    expect(isSecret(made)).toBe(true)
+    expect(loadSecret(() => storage)).toBe(made)
+  })
+
   it('still gives one when storage is blocked', () => {
     const blocked = () => {
       throw new Error('blocked')

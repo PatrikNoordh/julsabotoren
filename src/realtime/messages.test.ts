@@ -11,7 +11,7 @@ describe('messages', () => {
   })
 
   it('refuses a join without one', () => {
-    for (const bad of [...junk, { secret: 'short' }, { secret: 'G'.repeat(32) }, { secret: 5 }]) {
+    for (const bad of [...junk, { secret: 'short' }, { secret: 'G'.repeat(32) }, { secret: 'a'.repeat(33) }, { secret: ` ${secret}` }, { secret: 5 }]) {
       expect(parseJoin(bad)).toBeNull()
     }
   })
@@ -31,7 +31,7 @@ describe('messages', () => {
   })
 
   it('refuses a broken view', () => {
-    const bad = [{ publicId: 0, taps: 0 }, { publicId: 9, taps: 0 }, { publicId: 1, taps: -1 }, { publicId: 1, taps: 1.5 }, { publicId: '1', taps: 1 }]
+    const bad = [{ publicId: 0, taps: 0 }, { publicId: 9, taps: 0 }, { publicId: 1, taps: -1 }, { publicId: 1.5, taps: 0 }, { publicId: 1, taps: 1.5 }, { publicId: '1', taps: 1 }]
     for (const value of [...junk, ...bad]) expect(parseView(value)).toBeNull()
   })
 })
