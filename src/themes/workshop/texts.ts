@@ -13,6 +13,7 @@ export interface Texts {
   start: string
   needPlayers: string
   needCandidates: string
+  alreadyOpen: string
   canBeSaboteur: string
   cannotBeSaboteur: string
   remove: string
@@ -50,8 +51,9 @@ export const texts: Record<Language, Texts> = {
     offline: 'Borta',
     emptySeat: 'Ledig plats',
     start: 'Starta spelet',
-    needPlayers: 'Minst 3 spelare behövs',
-    needCandidates: 'Minst 2 måste kunna bli sabotör',
+    needPlayers: 'Minst {n} spelare behövs',
+    needCandidates: 'Minst {n} måste kunna bli sabotör',
+    alreadyOpen: 'Spelet är redan öppet i en annan flik',
     canBeSaboteur: 'Kan bli sabotör',
     cannotBeSaboteur: 'Blir inte sabotör',
     remove: 'Ta bort',
@@ -100,8 +102,9 @@ export const texts: Record<Language, Texts> = {
     offline: 'Away',
     emptySeat: 'Free seat',
     start: 'Start the game',
-    needPlayers: 'At least 3 players are needed',
-    needCandidates: 'At least 2 must be able to be the saboteur',
+    needPlayers: 'At least {n} players are needed',
+    needCandidates: 'At least {n} must be able to be the saboteur',
+    alreadyOpen: 'The game is already open in another tab',
     canBeSaboteur: 'Can be saboteur',
     cannotBeSaboteur: 'Will not be saboteur',
     remove: 'Remove',

@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { table } from '../game/testing.ts'
+import { config } from '../game/config.ts'
 import { canStart } from '../game/game.ts'
 import { tvView } from '../game/view.ts'
 import { theme } from '../themes/workshop/theme.ts'
@@ -45,12 +46,12 @@ describe('TvScreen', () => {
 
   it('has start off until the rules allow it, and says what is missing', () => {
     expect(startButton(screen(table(2)))).toContain('disabled')
-    expect(screen(table(2))).toContain(text.needPlayers)
+    expect(screen(table(2))).toContain(`Minst ${config.minPlayers} spelare`)
     const marked = table(3)
     marked.send({ type: 'exclude', player: 1, excluded: true })
     marked.send({ type: 'exclude', player: 2, excluded: true })
     expect(startButton(screen(marked))).toContain('disabled')
-    expect(screen(marked)).toContain(text.needCandidates)
+    expect(screen(marked)).toContain(`Minst ${config.minSaboteurCandidates} måste`)
     expect(startButton(screen(table(3)))).not.toContain('disabled')
   })
 

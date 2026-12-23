@@ -11,6 +11,7 @@ import type { Connect } from '../realtime/transport.ts'
 import { languageNames, type Texts } from '../themes/workshop/texts.ts'
 import { theme } from '../themes/workshop/theme.ts'
 import { useWakeLock } from '../wakeLock.ts'
+import { holdTvLock, type TvTab } from './tabLock.ts'
 
 const storageKey = 'julsabotoren.tv'
 
@@ -45,9 +46,13 @@ function Room({ connect, origin }: { connect: Connect; origin: string }) {
   /** Goes up when the host asks for a new room. */
   const [opened, setOpened] = useState(0)
   const host = useRef<ReturnType<typeof hostRoom>>(null)
+  const [tab, setTab] = useState<TvTab | null>(null)
   useWakeLock()
 
+  useEffect(() => holdTvLock(navigator.locks, setTab), [])
+
   useEffect(() => {
+    if (tab !== 'host') return
     const room = hostRoom(connect(), store, setState)
     host.current = room
     window.addEventListener('pagehide', room.save)
@@ -55,7 +60,15 @@ function Room({ connect, origin }: { connect: Connect; origin: string }) {
       window.removeEventListener('pagehide', room.save)
       room.stop()
     }
-  }, [connect, opened])
+  }, [connect, opened, tab])
+
+  if (tab === 'busy') {
+    return (
+      <Notice picture={theme.pictures.alreadyOpen} text={theme.texts.sv.alreadyOpen}>
+        <p lang="en">{theme.texts.en.alreadyOpen}</p>
+      </Notice>
+    )
+  }
 
   if (!state?.ready) {
     const text = theme.texts[state?.view.language ?? 'sv']
@@ -119,7 +132,9 @@ export function TvScreen({ state, origin, actions }: Props) {
 
   const address = `${origin}/spela?rum=${state.room}`
   const missing =
-    view.players.length < config.minPlayers ? text.needPlayers : text.needCandidates
+    view.players.length < config.minPlayers
+      ? text.needPlayers.replace('{n}', String(config.minPlayers))
+      : text.needCandidates.replace('{n}', String(config.minSaboteurCandidates))
   return (
     <div className="tv lobby" lang={view.language}>
       <section className="join">

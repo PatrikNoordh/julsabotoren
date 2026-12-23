@@ -36,6 +36,15 @@ describe('App', () => {
     }
   })
 
+  it('takes the numbers in its texts from the config', () => {
+    for (const { needPlayers, needCandidates } of [theme.texts.sv, theme.texts.en]) {
+      for (const hint of [needPlayers, needCandidates]) {
+        expect(hint).toContain('{n}')
+        expect(hint).not.toMatch(/\d/)
+      }
+    }
+  })
+
   it('has a look of its own for every character: its own color and symbol', () => {
     expect(theme.characters).toHaveLength(config.characters)
     expect(new Set(theme.characters.map((c) => c.color)).size).toBe(config.characters)

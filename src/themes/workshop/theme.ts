@@ -13,6 +13,7 @@ export const theme = {
   },
   pictures: {
     connecting: '⏳',
+    alreadyOpen: '📺✋',
     notConnected: '🔌',
     scan: '📺',
     online: '📱',
