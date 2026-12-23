@@ -24,8 +24,10 @@ interface Seat extends HostPlayer {
 export function hostRoom(transport: Transport, room: string, onChange: (state: HostState) => void) {
   const seats = new Map<string, Seat>()
   let ready = false
+  let closed = false
 
   function changed() {
+    if (closed) return
     const players = [...seats.values()].map(({ publicId, online, taps }) => ({ publicId, online, taps }))
     onChange({ ready, players })
   }
@@ -83,5 +85,8 @@ export function hostRoom(transport: Transport, room: string, onChange: (state: H
     },
   })
 
-  return () => transport.close()
+  return () => {
+    closed = true
+    transport.close()
+  }
 }

@@ -128,6 +128,23 @@ describe('tapping', () => {
     expect(tv.state.players[0]?.taps).toBe(1)
   })
 
+  it('reports nothing more once closed, so an old session cannot overwrite a new one', () => {
+    const network = fakeNetwork()
+    const onTv = vi.fn()
+    const onPhone = vi.fn()
+    const stopTv = hostRoom(network.device(), room, onTv)
+    const session = joinRoom(network.device(), room, secretOf(1), onPhone)
+    network.flush()
+    onTv.mockClear()
+    onPhone.mockClear()
+
+    session.leave()
+    stopTv()
+    network.flush()
+    expect(onTv).not.toHaveBeenCalled()
+    expect(onPhone).not.toHaveBeenCalled()
+  })
+
   it('stops listening when the TV closes', () => {
     const { network, tvDevice, stopTv } = setup()
     stopTv()

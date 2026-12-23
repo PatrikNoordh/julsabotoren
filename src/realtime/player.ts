@@ -20,7 +20,10 @@ export function joinRoom(
   let state: PlayerState = { connected: false, view: null }
   let retry: ReturnType<typeof setInterval> | undefined
 
+  let closed = false
+
   function update(next: PlayerState) {
+    if (closed) return
     state = next
     onChange(state)
   }
@@ -51,6 +54,7 @@ export function joinRoom(
       if (state.connected) channel.send('tap', { id: newSecret() })
     },
     leave() {
+      closed = true
       clearInterval(retry)
       transport.close()
     },

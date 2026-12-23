@@ -66,6 +66,8 @@ export function fakeNetwork() {
           for (const channel of channels) {
             if (channel.owner !== transport) continue
             channels.delete(channel)
+            // Like the real service, a closed channel reports that it is gone, a moment later.
+            queue.push(() => channel.handlers.onStatus(false))
             presence(channel.topic)
           }
         },
