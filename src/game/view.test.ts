@@ -26,7 +26,8 @@ function record(saboteur: number, excluded: number[] = []) {
   }
 
   step(() => {})
-  while (game.state.phase !== 'result') {
+  for (let round = 0; game.state.phase !== 'result'; round++) {
+    if (round === config.rounds) throw new Error('the game never ended')
     for (let id = 1; id <= players; id++) step(() => game.act(id, { type: 'looked' }))
     for (let id = 1; id <= players; id++) step(() => game.act(id, { type: 'task' }))
     step(() => game.timeUp())
