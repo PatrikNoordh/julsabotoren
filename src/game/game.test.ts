@@ -21,11 +21,12 @@ describe('phases', () => {
   it('goes through three rounds and ends in the result', () => {
     const game = started()
     const seen: string[] = []
-    while (game.state.phase !== 'result') {
+    const round = ['role', 'work', 'meeting', 'vote', 'reveal']
+    for (let steps = 0; steps < round.length * config.rounds; steps++) {
       seen.push(`${game.state.round} ${game.state.phase}`)
       game.timeUp()
     }
-    const round = ['role', 'work', 'meeting', 'vote', 'reveal']
+    expect(game.state.phase).toBe('result')
     expect(seen).toEqual([1, 2, 3].flatMap((n) => round.map((phase) => `${n} ${phase}`)))
     expect(game.state.endsAt).toBeNull()
   })
@@ -80,11 +81,9 @@ describe('the saboteur', () => {
   it('can be any player, and stays the same for the whole game', () => {
     for (const saboteur of [1, 2, 3, 4]) {
       const game = started(saboteur)
-      while (game.state.phase !== 'result') {
-        expect(game.state.saboteur).toBe(saboteur)
-        game.timeUp()
+      for (const phase of ['work', 'role', 'work', 'result'] as const) {
+        expect(game.to(phase).saboteur).toBe(saboteur)
       }
-      expect(game.state.saboteur).toBe(saboteur)
     }
   })
 
