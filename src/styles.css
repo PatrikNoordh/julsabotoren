@@ -668,9 +668,65 @@ button:disabled {
   font-size: min(0.75em, 1rem);
 }
 
+.votes .character {
+  width: min(100%, 11dvh);
+}
+
+/* A long name gets two lines: the picture says who it is. */
+.votes .name {
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.15;
+}
+
 .votes .skip span {
   font-size: 3em;
   line-height: 1.2;
+}
+
+/* Short phones, such as a small iPhone with the browser's bars showing: everything a player
+   can press stays on the screen, also at the large size. */
+
+@media (max-height: 700px) {
+  .phone {
+    gap: 0.5rem;
+    padding: 0.5rem;
+  }
+
+  .phone header {
+    gap: 0.2rem;
+  }
+
+  .who .character {
+    width: 1.8em;
+  }
+
+  .me .character {
+    width: 3.5em;
+  }
+
+  .phone .characters {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .sizes button {
+    min-height: 3.5rem;
+  }
+
+  .hold {
+    height: min(22rem, 40dvh);
+  }
+
+  .hold .picture {
+    font-size: 4rem;
+  }
+
+  .press {
+    font-size: 3rem;
+  }
 }
 
 /* The TV during a game. */
