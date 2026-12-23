@@ -57,7 +57,9 @@ function play(players: number, use: Use, random: () => number) {
     if (use === 'often') globe = start + random() * 10_000
     else if (onlyRound === round) globe = start + random() * config.phaseMs.work
 
-    for (;;) {
+    // Bounded, so that a broken rule fails the test instead of hanging it.
+    for (let steps = 0; ; steps++) {
+      if (steps > 10_000) throw new Error('work never ended')
       const due = Math.min(...state.drops)
       const task = Math.min(...next)
       now = Math.min(task, globe, due)
