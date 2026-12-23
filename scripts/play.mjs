@@ -366,6 +366,12 @@ async function games(browser, address) {
     (await tv.page.locator(`.players [aria-label="${text.done}"]`).count()) === 0,
     'a brush of the role button does not count as looking',
   )
+  await first.page.getByTestId('hold').hover()
+  await first.page.mouse.down()
+  await first.page.locator('[data-role]').waitFor()
+  await first.page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  check(await until(() => first.page.locator('[data-role]').count(), 0, 2000), 'leaving the app hides the role')
+  await first.page.mouse.up()
   const roles = [await look(first, '12-held-phone1.png'), await look(second, '12-held-phone2.png')]
   check(await settles(tv.page.locator('.players [role="img"]'), 2), 'the TV ticks who has looked')
   check(

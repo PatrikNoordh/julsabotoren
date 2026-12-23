@@ -840,3 +840,192 @@ describe('what a phone sends while the TV is away', () => {
     expect(a.seen.state.pending).toEqual([])
   })
 })
+
+describe('the TV gathering views', () => {
+  const views = (network: ReturnType<typeof fakeNetwork>) =>
+    network.sent.filter((m) => m.event === 'view').length
+
+  it('keeps one view waiting per phone, however much changes', () => {
+    const { network, phone } = setup()
+    const a = phone(1)
+    const before = vi.getTimerCount()
+    for (let n = 0; n < 10; n++) a.choose({ type: 'name', name: `n${n}` })
+    network.flush()
+    expect(vi.getTimerCount() - before).toBeLessThanOrEqual(1)
+  })
+
+  it('sends nothing more once it has stopped', () => {
+    const { network, host, phone } = setup()
+    const a = phone(1)
+    a.choose({ type: 'size', size: 'large' })
+    network.flush()
+    const before = views(network)
+    host.stop()
+    vi.advanceTimersByTime(config.viewEveryMs * 2)
+    expect(views(network)).toBe(before)
+  })
+
+  it('sends each phone its view again when its own channel is back', () => {
+    const { network, host, phone } = setup()
+    const a = phone(1)
+    network.received.get(a.device)?.splice(0)
+    network.connection(host.device, false)
+    network.connection(host.device, true)
+    settle(network)
+    expect(network.received.get(a.device)?.map((m) => m.event)).toContain('view')
+  })
+
+  it('takes a choice without an id, and keeps only a few ids of the others', () => {
+    const { network, room, phone } = setup()
+    const a = phone(1)
+    const forger = network.device().open(playerTopic(room, secretOf(1)), quiet)
+    forger.send('size', { size: 'large' })
+    settle(network)
+    expect(a.seen.state.view).toMatchObject({ size: 'large', seen: [] })
+    for (let n = 0; n < config.resendBatch * 3; n++) forger.send('size', { size: 'small', id: `${n}` })
+    settle(network)
+    expect(a.seen.state.view?.seen).toHaveLength(config.resendBatch)
+  })
+})
+
+describe('a new room', () => {
+  const told = (network: ReturnType<typeof fakeNetwork>, topic: string) =>
+    network.sent.filter((m) => m.event === 'refused' && m.topic === topic).length
+
+  it('is not announced on a channel that is down', () => {
+    const { network, host, room, phone } = setup()
+    phone(1)
+    network.connection(host.device, false)
+    network.flush()
+    host.moveOut()
+    expect(told(network, playerTopic(room, secretOf(1)))).toBe(0)
+  })
+
+  it('is told once to a phone that was turned away and got a seat later', () => {
+    const { network, host, room, phone, phones } = atWork()
+    const late = phone(4)
+    vi.advanceTimersByTime(10 * 60_000)
+    host.playAgain()
+    settle(network)
+    vi.advanceTimersByTime(config.joinRetryMs)
+    settle(network)
+    expect(late.seen.state.view?.id).toBe(4)
+    expect(phones).toHaveLength(3)
+    const topic = playerTopic(room, secretOf(4))
+    const before = told(network, topic)
+    host.moveOut()
+    expect(told(network, topic) - before).toBe(1)
+  })
+})
+
+describe('what a phone holds back', () => {
+  const sends = (network: ReturnType<typeof fakeNetwork>, event: string) =>
+    network.sent.filter((m) => m.event === event).length
+
+  /** A phone whose TV is gone, and a way to hand it a view as the TV would. */
+  function alone(phase: 'lobby' | 'work' = 'lobby') {
+    const working = phase === 'work' ? atWork() : null
+    const made = working ?? setup()
+    const a = working ? working.phones[0] : made.phone(1)
+    made.host.stop()
+    made.network.flush()
+    const forger = made.network.device().open(playerTopic(made.room, secretOf(1)), quiet)
+    const tell = (event: string, payload: object) => {
+      forger.send(event, payload)
+      made.network.flush()
+    }
+    /** What this phone alone has sent: the others go on asking. */
+    const mine = () =>
+      made.network.sent.filter(
+        (m) => m.topic === playerTopic(made.room, secretOf(1)) && m.event !== 'view',
+      ).length
+    return { ...made, a, tell, mine }
+  }
+
+  it('drops a lobby choice once the game has started, but not a size', () => {
+    const { network, a, tell } = alone()
+    a.choose({ type: 'character', character: 5 })
+    a.choose({ type: 'size', size: 'large' })
+    tell('view', { ...a.seen.state.view, phase: 'work', game: 1, round: 1 })
+    const [characters, sizes] = [sends(network, 'character'), sends(network, 'size')]
+    vi.advanceTimersByTime(config.resendMs + 500)
+    expect(sends(network, 'character')).toBe(characters)
+    expect(sends(network, 'size')).toBe(sizes + 1)
+  })
+
+  it('sends only the latest choice of a kind again', () => {
+    const { network, a } = alone()
+    a.choose({ type: 'character', character: 2 })
+    a.choose({ type: 'character', character: 6 })
+    const before = sends(network, 'character')
+    vi.advanceTimersByTime(config.resendMs + 500)
+    expect(sends(network, 'character')).toBe(before + 1)
+  })
+
+  it('forgets what waited when the TV has no place for it', () => {
+    const { a, tell } = alone('work')
+    a.send({ type: 'task' })
+    tell('refused', { reason: 'removed', language: 'sv' })
+    expect(a.seen.state.pending).toEqual([])
+  })
+
+  it('says that it is connecting, not waiting for the TV, when its own connection is lost', () => {
+    const { network, a, mine } = alone('work')
+    a.send({ type: 'task' })
+    vi.advanceTimersByTime(config.waitingAfterMs + 500)
+    expect(a.seen.state.waiting).toBe(true)
+    network.connection(a.device, false)
+    network.flush()
+    expect(a.seen.state).toMatchObject({ connected: false, waiting: false })
+    const before = mine()
+    vi.advanceTimersByTime(config.askEveryMs * 3)
+    expect(mine()).toBe(before)
+  })
+
+  it('does nothing before the first view', () => {
+    const network = fakeNetwork()
+    const seen = { state: notJoined as PlayerState }
+    const session = joinRoom(network.device(), 'ABCD', secretOf(1), (next) => (seen.state = next))
+    network.flush()
+    session.choose({ type: 'size', size: 'large' })
+    vi.advanceTimersByTime(config.askEveryMs)
+    expect(sends(network, 'size')).toBe(0)
+    expect(seen.state.waiting).toBe(false)
+  })
+
+  it('does not vote again once the vote is in', () => {
+    const { network, phones } = atWork()
+    vi.advanceTimersByTime(config.phaseMs.work + config.phaseMs.meeting)
+    settle(network)
+    phones[0].send({ type: 'vote', target: 2 })
+    settle(network)
+    expect(phones[0].seen.state.view?.done).toBe(true)
+    phones[0].send({ type: 'vote', target: 3 })
+    expect(sends(network, 'vote')).toBe(1)
+  })
+
+  it('only joins again when it was removed, and with a connection', () => {
+    const { network, host, phone } = setup()
+    const a = phone(1)
+    const state = a.seen.state
+    a.rejoin()
+    expect(a.seen.state).toBe(state)
+    host.remove(1)
+    settle(network)
+    network.connection(a.device, false)
+    network.flush()
+    const before = network.sent.length
+    a.rejoin()
+    vi.advanceTimersByTime(config.joinRetryMs * 3)
+    expect(network.sent).toHaveLength(before)
+  })
+
+  it('sends and asks nothing once it has left', () => {
+    const { a, mine } = alone('work')
+    a.send({ type: 'task' })
+    a.leave()
+    const before = mine()
+    vi.advanceTimersByTime(config.inboxAfterMs * 2)
+    expect(mine()).toBe(before)
+  })
+})

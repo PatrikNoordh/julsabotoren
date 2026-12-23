@@ -238,7 +238,6 @@ export function hostRoom(
     stop() {
       closed = true
       clearInterval(timer)
-      for (const link of links.values()) clearTimeout(link.timer)
       transport.close()
     },
   }

@@ -130,6 +130,7 @@ describe('phone events', () => {
   it('are refused when broken', () => {
     const broken = [
       { ...sent, id: 7 },
+      { ...sent, id: ['a'] },
       { ...sent, id: '' },
       { ...sent, id: 'x'.repeat(config.maxIdLength + 1) },
       { ...sent, game: -1 },
@@ -143,6 +144,7 @@ describe('phone events', () => {
     }
     for (const type of ['tick', 'start', 'join', 'name', 'playAgain']) {
       expect(parseEvent(type, sent)).toBeNull()
+      expect(parseEvent(type, { ...sent, target: 'skip' })).toBeNull()
     }
   })
 })

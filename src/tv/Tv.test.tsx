@@ -109,6 +109,30 @@ describe('TvScreen', () => {
     expect(screen(game)).toContain(text.newRoom)
   })
 
+  it('shows who is away during a game, and nobody in particular at the reveal', () => {
+    const game = table(3)
+    game.send({ type: 'start' })
+    expect(screen(game, [1, 2])).toContain(theme.pictures.offline)
+    expect(screen(game, [1, 2, 3])).not.toContain(theme.pictures.offline)
+    game.to('reveal')
+    expect(screen(game)).not.toContain('data-testid="player"')
+  })
+
+  it('shows the picture that fits the verdict', () => {
+    const label = (role: 'elf' | 'saboteur') => `aria-label="${text.roles[role]}"`
+    const game = table(3)
+    game.send({ type: 'start' }, picking(2, 3))
+    game.to('vote')
+    game.act(1, { type: 'vote', target: 3 })
+    game.act(2, { type: 'vote', target: 3 })
+    game.to('reveal')
+    expect(screen(game)).toContain(label('elf'))
+    expect(screen(game)).not.toContain(label('saboteur'))
+    game.to('result')
+    expect(screen(game)).toContain(text.saboteurWins)
+    expect(screen(game)).not.toContain(label('elf'))
+  })
+
   it('shows the excluded marking in the lobby only', () => {
     const game = table(3)
     game.send({ type: 'exclude', player: 1, excluded: true })

@@ -97,6 +97,15 @@ describe('PlayerScreen during a game', () => {
     expect(html).not.toContain('data-role')
   })
 
+  it('offers the sizes only where a stray thumb does no harm', () => {
+    for (const phase of ['role', 'meeting'] as const) {
+      expect(inPhase(phase, 1)).toContain('data-testid="size-small"')
+    }
+    for (const phase of ['work', 'vote', 'reveal', 'result'] as const) {
+      expect(inPhase(phase, 1)).not.toContain('data-testid="size-small"')
+    }
+  })
+
   it('has a present to tap while working', () => {
     expect(inPhase('work', 1)).toContain('data-testid="present"')
   })
