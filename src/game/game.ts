@@ -168,7 +168,6 @@ function startRound(state: GameState, round: number, now: number): GameState {
     looked: false,
     vote: null,
     seen: [],
-    globeAt: 0,
   }))
   return enter({ ...state, round, players, pointedOut: null }, 'role', now)
 }

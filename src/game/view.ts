@@ -132,6 +132,6 @@ export function playerView(state: GameState, id: number, now: number): PlayerVie
     difficulty: player.difficulty,
     done: done(state, player),
     seen: [...player.seen],
-    globeWaitMs: state.phase === 'work' ? Math.max(0, player.globeAt - now) : 0,
+    globeWaitMs: Math.max(0, player.globeAt - now),
   }
 }
