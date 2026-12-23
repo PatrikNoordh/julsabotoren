@@ -681,6 +681,47 @@ describe('the snow globe over the network', () => {
     expect(tv.state?.view.sleigh).toBe(full - takes)
   })
 
+  it('drops on time after a TV reload, between two of its seconds', () => {
+    const { network, tv, host, startTv, phones, takes, full } = withPresents()
+    phones[0].send({ type: 'globe' })
+    settle(network)
+    host.save()
+    host.stop()
+    network.flush()
+    // What the drop had left when the TV saved: not a whole number of seconds.
+    const left = config.sabotage.delayMs.min - config.viewEveryMs
+    startTv()
+    network.flush()
+    vi.advanceTimersByTime(left)
+    expect(tv.state?.view.sleigh).toBe(full - takes)
+  })
+
+  it('keeps one timer for the drop, however much happens while it waits', () => {
+    const { network, phones } = withPresents()
+    phones[0].send({ type: 'globe' })
+    settle(network)
+    vi.advanceTimersByTime(config.viewEveryMs)
+    const timers = vi.getTimerCount()
+    for (const phone of phones) phone.send({ type: 'task' })
+    settle(network)
+    vi.advanceTimersByTime(config.viewEveryMs)
+    expect(vi.getTimerCount()).toBe(timers)
+  })
+
+  it('leaves no timer behind once the TV has stopped', () => {
+    const { network, host, phones } = withPresents()
+    phones[0].send({ type: 'globe' })
+    settle(network)
+    vi.advanceTimersByTime(config.viewEveryMs)
+    for (const phone of phones) phone.leave()
+    host.stop()
+    network.flush()
+    expect(vi.getTimerCount()).toBe(0)
+    // A click that was on its way changes nothing that lasts.
+    host.setLanguage('en')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('tells a phone how long is left, also after a reload of the phone', () => {
     const { network, phones, phone } = withPresents()
     phones[1].send({ type: 'globe' })

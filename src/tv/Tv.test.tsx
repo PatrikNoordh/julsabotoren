@@ -1,3 +1,4 @@
+import { isValidElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { picking, table } from '../game/testing.ts'
@@ -5,6 +6,7 @@ import { config } from '../game/config.ts'
 import { canStart } from '../game/game.ts'
 import { tvView } from '../game/view.ts'
 import { theme } from '../themes/workshop/theme.ts'
+import { Game } from './Game.tsx'
 import { TvScreen } from './Tv.tsx'
 
 const actions = {
@@ -28,6 +30,14 @@ function screen(game: ReturnType<typeof table>, online = [1, 2]) {
 }
 
 const startButton = (html: string) => html.match(/<button[^>]*class="start"[^>]*>/)?.[0] ?? ''
+
+/** The key of the sleigh among what the TV renders: React keeps its state while it is the same. */
+function sleighKey(node: ReactNode): string | null {
+  if (Array.isArray(node)) return node.map(sleighKey).find((key) => key !== null) ?? null
+  if (!isValidElement<{ children?: ReactNode }>(node)) return null
+  if (typeof node.type === 'function' && node.type.name === 'Sleigh') return node.key
+  return sleighKey(node.props.children)
+}
 
 describe('TvScreen', () => {
   const text = theme.texts.sv
@@ -112,6 +122,38 @@ describe('TvScreen', () => {
       expect(html).toContain(`<strong>${taps}</strong>`)
       expect(html.split(theme.pictures.sabotage)).toHaveLength(Math.max(1, taps) + 1)
     }
+  })
+
+  it('shows one row of presents at most at the meeting, and the whole number', () => {
+    const game = table(3)
+    game.send({ type: 'start' })
+    game.to('work')
+    game.tasks(1, 40)
+    game.to('meeting')
+    const row = screen(game).match(/<p class="made">.*?<\/p>/)?.[0] ?? ''
+    expect(row.split(theme.pictures.present)).toHaveLength(25 + 1)
+    expect(screen(game)).toContain(text.roundPresents.replace('{n}', '40'))
+  })
+
+  it('starts the sleigh over each round, so that a reload cannot mute a later drop', () => {
+    const game = table(3)
+    game.send({ type: 'start' })
+    const key = () =>
+      sleighKey(
+        Game({
+          view: tvView(game.state, game.now),
+          online: [],
+          text,
+          onPlayAgain: () => {},
+          onNewRoom: () => {},
+        }),
+      )
+    game.to('work')
+    const first = key()
+    game.to('meeting')
+    expect(key()).toBe(first)
+    game.to('role')
+    expect(key()).not.toBe(first)
   })
 
   it('shows nothing of a tap on the snow globe until the sleigh drops', () => {
