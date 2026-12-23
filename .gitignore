@@ -1,0 +1,19 @@
+# Dependencies and build output
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Local tooling
+.vercel/
+supabase/.temp/
+.claude/settings.local.json
+.claude/worktrees/
+
+# OS
+.DS_Store
