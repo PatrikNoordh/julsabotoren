@@ -70,6 +70,12 @@ async function play(browser, address) {
         hasTouch: true,
       }),
     )
+    // One at a time, so that phone 1 is player 1 and phone 3 is player 3.
+    if (connected) {
+      const { name, page } = phones[n - 1]
+      await page.getByTestId('tap').and(page.locator(':enabled')).waitFor({ timeout: 20_000 })
+      check(true, `${name} joined`)
+    }
   }
   const everyone = [tv, ...phones]
 
@@ -80,11 +86,6 @@ async function play(browser, address) {
     return
   }
 
-  // One at a time, so that phone 1 is player 1.
-  for (const { name, page } of phones) {
-    await page.getByTestId('tap').and(page.locator(':enabled')).waitFor({ timeout: 20_000 })
-    check(true, `${name} joined`)
-  }
   const online = tv.page.getByRole('img', { name: theme.texts.sv.online })
   const joinedAt = Date.now()
   check(await settles(online, 3), 'the TV shows all three as connected')
@@ -110,11 +111,15 @@ async function play(browser, address) {
   }
   await snap(everyone, '3')
 
+  // The reloaded phone 1 is briefly away too, so look at phone 3's own card.
+  check(await settles(online, 3), 'the TV shows all three as connected again')
+  const cards = tv.page.getByTestId('player')
   await phones[2].page.close()
-  const away = tv.page.getByRole('img', { name: theme.texts.sv.offline })
   const closedAt = Date.now()
-  check(await settles(away, 1), 'the TV shows a closed phone as away')
+  const away = cards.nth(2).getByRole('img', { name: theme.texts.sv.offline })
+  check(await settles(away, 1), 'the TV shows the closed phone 3 as away')
   console.log(`     (${Date.now() - closedAt} ms after it closed)`)
+  check((await online.count()) === 2, 'the other two are still connected')
   await snap([tv], '4')
 }
 
