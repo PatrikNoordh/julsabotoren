@@ -51,9 +51,12 @@ describe('joining', () => {
     const b = phone(2)
     b.tap()
     network.flush()
-    for (const message of network.received.get(a.device) ?? []) {
-      expect(message.topic).toBe(playerTopic(room, secretOf(1)))
-    }
+    // Written out, not built with playerTopic: a shared channel must not pass.
+    const heard = network.received.get(a.device) ?? []
+    expect(heard).toHaveLength(1)
+    expect(heard[0]?.payload).toEqual({ publicId: 1, taps: 0 })
+    expect(network.topics(a.device)[0]).toContain(secretOf(1))
+    expect(network.topics(b.device)[0]).not.toBe(network.topics(a.device)[0])
     const views = network.sent.filter((m) => m.event === 'view')
     expect(views.length).toBeGreaterThan(0)
     expect(JSON.stringify(views.map((m) => m.payload))).not.toMatch(/1{32}|2{32}/)
@@ -189,7 +192,7 @@ describe('tapping', () => {
     const channel = forger.open(topic, { onMessage: () => {}, onStatus: () => {} })
     channel.send('tap', tap?.payload as object)
     channel.send('tap', { id: 12 })
-    channel.send('win', { id: 'x' })
+    channel.send('win', { id: 'f'.repeat(32) })
     network.flush()
     expect(tv.state.players[0]?.taps).toBe(1)
   })
@@ -209,6 +212,17 @@ describe('tapping', () => {
     network.flush()
     expect(onTv).not.toHaveBeenCalled()
     expect(onPhone).not.toHaveBeenCalled()
+  })
+
+  it('takes a view only as a view', () => {
+    const { network, phone } = setup()
+    const a = phone(1)
+    const forger = network.device()
+    const topic = playerTopic(room, secretOf(1))
+    const channel = forger.open(topic, { onMessage: () => {}, onStatus: () => {} })
+    channel.send('other', { publicId: 2, taps: 9 })
+    network.flush()
+    expect(a.seen.state.view).toEqual({ publicId: 1, taps: 0 })
   })
 
   it('stops listening when the TV closes', () => {
