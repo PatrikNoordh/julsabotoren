@@ -109,6 +109,15 @@ async function play(browser, address) {
   check(winners === 1, 'two phones picking the same character: one gets it, one sees it is taken')
   await snap([first, second], '3-same-character')
 
+  const nameField = second.page.getByRole('textbox', { name: text.yourName })
+  await nameField.fill('Ännu inte klar')
+  check(
+    await settles(seats.nth(1).getByText('Ännu inte kl')),
+    'a name shows on the TV while it is still being typed',
+  )
+  await nameField.fill('')
+  await nameField.blur()
+
   await third.page.getByRole('textbox', { name: text.yourName }).fill('Snöängel Åke')
   await third.page.getByRole('textbox', { name: text.yourName }).press('Enter')
   check(await settles(seats.nth(2).getByText('Snöängel Åke')), 'the new name shows on the TV')
@@ -134,6 +143,14 @@ async function play(browser, address) {
   check(await settles(seats.nth(2).getByText('Snöängel Åke')), 'and their names')
   check(await settles(online, 3), 'and finds their phones again')
 
+  // A second TV tab in the same browser, so in the same context.
+  const other = { name: 'tv-second-tab', page: await tv.page.context().newPage() }
+  other.page.on('pageerror', (error) => problems.push(`${other.name}: ${error.message}`))
+  await other.page.goto(address)
+  const busy = other.page.getByRole('img', { name: text.alreadyOpen })
+  check(await settles(busy), 'a second TV tab says that the game is already open')
+  await snap([other], '4-second-tab')
+
   const marks = tv.page.getByRole('button', { name: text.canBeSaboteur })
   await marks.first().click()
   await marks.first().click()
@@ -157,6 +174,11 @@ async function play(browser, address) {
   check((await online.count()) === 2, 'the other two are still connected')
   await snap([tv], '7-away')
 
+  // Player 2 is still marked from above, and keeps that when joining again.
+  check(
+    await settles(seats.nth(1).getByRole('button', { name: text.cannotBeSaboteur })),
+    'player 2 is marked as not the saboteur',
+  )
   await seats.nth(1).getByRole('button', { name: text.remove }).click()
   const again = second.page.getByRole('button', { name: text.joinAgain })
   check(await settles(again), 'a removed player is told so')
@@ -164,6 +186,12 @@ async function play(browser, address) {
   await snap([second], '8-removed')
   await again.tap()
   check(await settles(seats, 3), 'and can join again')
+
+  check(
+    await settles(seats.nth(1).getByRole('button', { name: text.cannotBeSaboteur })),
+    'and is still marked as not the saboteur',
+  )
+  await seats.nth(1).getByRole('button', { name: text.cannotBeSaboteur }).click()
 
   phones.splice(2)
   for (const n of [4, 5, 6, 7, 8]) await add(n)
@@ -192,12 +220,28 @@ async function play(browser, address) {
   await fitsTv(tv, 'started')
   await snap([tv, first, tenth], '10-started')
 
-  await tv.page.reload()
+  await tv.page.close()
   check(
-    await settles(tv.page.getByRole('heading', { name: text.gameStarted })),
-    'a TV reloaded after the start still has the game',
+    await settles(other.page.getByRole('heading', { name: text.gameStarted })),
+    'the second tab takes over when the first one closes',
   )
-  check(await settles(online, 7), 'and its players')
+  check(
+    await settles(other.page.getByRole('img', { name: text.online }), 7),
+    'and finds the phones',
+  )
+  await other.page.reload()
+  check(
+    await settles(other.page.getByRole('heading', { name: text.gameStarted })),
+    'the only TV tab, reloaded after the start, still has the game at once',
+  )
+  check(await settles(other.page.getByRole('img', { name: text.online }), 7), 'and its players')
+  await other.page.getByRole('button', { name: text.newRoom }).click()
+  check(await settles(other.page.getByTestId('room-code')), '"New room" opens a new lobby')
+  check(
+    (await other.page.getByTestId('room-code').innerText()) !== room &&
+      (await other.page.getByTestId('player').count()) === 0,
+    'with a new room code and nobody in it',
+  )
 
   for (const { name, page } of [first, tenth]) {
     const width = await page.evaluate(() => document.documentElement.scrollWidth)

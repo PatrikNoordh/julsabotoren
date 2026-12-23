@@ -58,7 +58,7 @@ button:disabled {
   aspect-ratio: 1;
 }
 
-/* Phone. --cell is the size of a touch target, set by the player's choice. */
+/* Phone. --columns is how many characters fit in a row, set by the player's size. */
 
 .phone,
 .notice {
