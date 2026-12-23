@@ -146,9 +146,14 @@ async function play(browser, address) {
   // A second TV tab in the same browser, so in the same context.
   const other = { name: 'tv-second-tab', page: await tv.page.context().newPage() }
   other.page.on('pageerror', (error) => problems.push(`${other.name}: ${error.message}`))
+  let otherConnections = 0
+  other.page.on('websocket', (socket) => {
+    if (socket.url().includes('/realtime/')) otherConnections += 1
+  })
   await other.page.goto(address)
   const busy = other.page.getByRole('img', { name: text.alreadyOpen })
   check(await settles(busy), 'a second TV tab says that the game is already open')
+  check(otherConnections === 0, 'and does not connect or host')
   await snap([other], '4-second-tab')
 
   const marks = tv.page.getByRole('button', { name: text.canBeSaboteur })
