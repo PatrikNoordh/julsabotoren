@@ -5,6 +5,9 @@ export const config = {
   /** How many players must be able to become the saboteur, so that nobody knows who it is. */
   minSaboteurCandidates: 2,
   rounds: 3,
+  /** Characters to pick from. Never fewer than maxPlayers, so that everyone gets one. */
+  characters: 8,
+  maxNameLength: 12,
   /** How long each timed phase lasts, at most. */
   phaseMs: {
     role: 20_000,
@@ -21,4 +24,8 @@ export const config = {
   },
   /** How often a phone asks to join until the TV answers. */
   joinRetryMs: 2000,
+  /** While a name is typed, the phone sends it at most this often. */
+  nameSendMs: 300,
+  /** How long a TV tab waits for another one before it says that the game is already open. */
+  otherTvMs: 500,
 }

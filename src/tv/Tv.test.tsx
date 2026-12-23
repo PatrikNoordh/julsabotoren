@@ -1,0 +1,84 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { table } from '../game/testing.ts'
+import { config } from '../game/config.ts'
+import { canStart } from '../game/game.ts'
+import { tvView } from '../game/view.ts'
+import { theme } from '../themes/workshop/theme.ts'
+import { TvScreen } from './Tv.tsx'
+
+const actions = {
+  start: () => {},
+  exclude: () => {},
+  remove: () => {},
+  setLanguage: () => {},
+  newRoom: () => {},
+}
+
+function screen(game: ReturnType<typeof table>, online = [1, 2]) {
+  const state = {
+    ready: true,
+    room: 'ABCD',
+    view: tvView(game.state, game.now),
+    online,
+    canStart: canStart(game.state),
+  }
+  return renderToStaticMarkup(<TvScreen state={state} origin="http://x" actions={actions} />)
+}
+
+const startButton = (html: string) => html.match(/<button[^>]*class="start"[^>]*>/)?.[0] ?? ''
+
+describe('TvScreen', () => {
+  const text = theme.texts.sv
+
+  it('shows the room code, a QR code for the phone view and the players', () => {
+    const html = screen(table(3))
+    expect(html).toContain('>ABCD</strong>')
+    expect(html).toContain('<title>http://x/spela?rum=ABCD</title>')
+    for (const name of text.readyNames.slice(0, 3)) expect(html).toContain(name)
+    expect(html.match(/data-testid="player"/g)).toHaveLength(3)
+  })
+
+  it('shows who has lost the connection', () => {
+    expect(screen(table(3), [1, 2, 3])).not.toContain(theme.pictures.offline)
+    expect(screen(table(3), [1, 2])).toContain(theme.pictures.offline)
+  })
+
+  it('has start off until the rules allow it, and says what is missing', () => {
+    expect(startButton(screen(table(2)))).toContain('disabled')
+    expect(screen(table(2))).toContain(`Minst ${config.minPlayers} spelare`)
+    const marked = table(3)
+    marked.send({ type: 'exclude', player: 1, excluded: true })
+    marked.send({ type: 'exclude', player: 2, excluded: true })
+    expect(startButton(screen(marked))).toContain('disabled')
+    expect(screen(marked)).toContain(`Minst ${config.minSaboteurCandidates} måste`)
+    expect(startButton(screen(table(3)))).not.toContain('disabled')
+  })
+
+  it('says the number that the config asks for', () => {
+    const was = config.minPlayers
+    config.minPlayers = 5
+    try {
+      expect(screen(table(3))).toContain('Minst 5 spelare')
+    } finally {
+      config.minPlayers = was
+    }
+  })
+
+  it('shows the excluded marking in the lobby only', () => {
+    const game = table(3)
+    game.send({ type: 'exclude', player: 1, excluded: true })
+    expect(screen(game)).toContain(text.cannotBeSaboteur)
+    game.send({ type: 'start' })
+    const html = screen(game)
+    for (const hint of [
+      text.cannotBeSaboteur,
+      text.canBeSaboteur,
+      theme.pictures.cannotBeSaboteur,
+      theme.pictures.canBeSaboteur,
+      'aria-pressed',
+    ]) {
+      expect(html).not.toContain(hint)
+    }
+  })
+})

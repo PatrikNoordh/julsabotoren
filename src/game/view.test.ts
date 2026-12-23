@@ -214,3 +214,28 @@ describe('the TV shows', () => {
     expect(tvView(short.state, short.now).result?.winner).toBe('saboteur')
   })
 })
+
+describe('the excluded marking', () => {
+  it('is shown to the host in the lobby, and nowhere once the game has started', () => {
+    const game = table(players)
+    game.send({ type: 'exclude', player: 4, excluded: true })
+    expect(tvView(game.state, game.now).players.map((p) => p.excluded)).toEqual([
+      false, false, false, true, false,
+    ])
+    game.send({ type: 'start' }, 0)
+    for (const phase of ['role', 'work', 'meeting', 'vote', 'reveal', 'result'] as const) {
+      game.to(phase)
+      expect(tvView(game.state, game.now).players.map((p) => p.excluded)).toEqual(
+        Array(players).fill(undefined),
+      )
+    }
+  })
+
+  it('is never in what a phone is sent, not even in the lobby', () => {
+    const game = table(players)
+    game.send({ type: 'exclude', player: 4, excluded: true })
+    for (let id = 1; id <= players; id++) {
+      expect(JSON.stringify(playerView(game.state, id, game.now))).not.toContain('excluded')
+    }
+  })
+})
