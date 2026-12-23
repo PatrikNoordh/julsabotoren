@@ -17,3 +17,6 @@ supabase/.temp/
 
 # OS
 .DS_Store
+
+# Rush plan, log and stage reports
+.jul/
