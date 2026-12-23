@@ -1,9 +1,8 @@
 // The phone during a game. Apart from the role picture while it is held, nothing here looks at
 // the role, so the saboteur's phone is the same as an elf's.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Character } from '../Character.tsx'
-import { config } from '../game/config.ts'
 import type { PlayerView } from '../game/view.ts'
 import { PresentTap } from '../minigames/PresentTap.tsx'
 import { nameOf } from '../names.ts'
@@ -12,6 +11,7 @@ import type { Action } from '../realtime/messages.ts'
 import { RolePicture } from '../RolePicture.tsx'
 import { Countdown, Rounds } from '../Status.tsx'
 import type { Texts } from '../themes/workshop/texts.ts'
+import { hideWhenAway, holdToLook } from './hold.ts'
 import { theme } from '../themes/workshop/theme.ts'
 
 interface Props {
@@ -68,38 +68,12 @@ type PartProps = Pick<Props, 'view' | 'text' | 'onSend'>
 
 /** The role shows only while the button is held. Until then every phone looks the same. */
 function Role({ view, text, onSend }: PartProps) {
-  /** When the hold began. Null when nobody holds. */
-  const [since, setSince] = useState<number | null>(null)
-  const start = useRef<number | null>(null)
+  const [held, setHeld] = useState(false)
+  // The first onSend will do: it always reaches the current session.
+  const [button] = useState(() => holdToLook(setHeld, () => onSend({ type: 'looked' })))
+  useEffect(() => hideWhenAway(window, document, button.hide), [button])
 
-  function hold() {
-    start.current = performance.now()
-    setSince(start.current)
-  }
-
-  /** Counted on letting go: the last to look would otherwise lose the picture at once. */
-  function release() {
-    const began = start.current
-    start.current = null
-    setSince(null)
-    if (began !== null && performance.now() - began >= config.lookMs) onSend({ type: 'looked' })
-  }
-
-  // A call, a locked screen or another app: the picture must not stay up.
-  useEffect(() => {
-    const hide = () => {
-      start.current = null
-      setSince(null)
-    }
-    window.addEventListener('blur', hide)
-    document.addEventListener('visibilitychange', hide)
-    return () => {
-      window.removeEventListener('blur', hide)
-      document.removeEventListener('visibilitychange', hide)
-    }
-  }, [])
-
-  const role = since === null ? null : view.role
+  const role = held ? view.role : null
   return (
     <>
       <button
@@ -107,10 +81,10 @@ function Role({ view, text, onSend }: PartProps) {
         className="hold"
         data-testid="hold"
         aria-label={text.holdToLook}
-        onPointerDown={hold}
-        onPointerUp={release}
-        onPointerCancel={release}
-        onPointerLeave={release}
+        onPointerDown={button.hold}
+        onPointerUp={button.release}
+        onPointerCancel={button.release}
+        onPointerLeave={button.release}
         onContextMenu={(event) => event.preventDefault()}
       >
         {role ? (

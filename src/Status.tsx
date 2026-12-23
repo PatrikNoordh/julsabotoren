@@ -1,6 +1,7 @@
 // How far the game is: the round, and the time left in the phase.
 
 import { useEffect, useState } from 'react'
+import { countDown } from './countDown.ts'
 import { config } from './game/config.ts'
 import type { Phase } from './game/game.ts'
 import type { Texts } from './themes/workshop/texts.ts'
@@ -17,12 +18,7 @@ function useTimeLeft(view: Timed): number | null {
   useEffect(() => {
     const { timeLeftMs } = view
     if (timeLeftMs === null) return
-    const end = performance.now() + timeLeftMs
-    const timer = setInterval(
-      () => setCounted({ view, left: Math.max(0, end - performance.now()) }),
-      200,
-    )
-    return () => clearInterval(timer)
+    return countDown(timeLeftMs, (left) => setCounted({ view, left }))
   }, [view])
   return counted?.view === view ? counted.left : view.timeLeftMs
 }
