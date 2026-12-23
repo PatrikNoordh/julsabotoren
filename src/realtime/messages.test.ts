@@ -1,38 +1,100 @@
 import { describe, expect, it } from 'vitest'
-import { parseJoin, parseTap, parseView } from './messages.ts'
+import { table } from '../game/testing.ts'
+import { playerView } from '../game/view.ts'
+import { parseChoice, parseJoin, parseRefused, parseView } from './messages.ts'
 import { isRoomCode, isSecret, newRoomCode, newSecret } from './room.ts'
 
+const junk = [null, undefined, 7, 'x', [], {}]
 const secret = 'a'.repeat(32)
-const junk: unknown[] = [null, undefined, 1, 'x', true, [], {}]
+
+function started() {
+  const game = table(3)
+  game.send({ type: 'start' })
+  game.to('vote')
+  game.act(1, { type: 'vote', target: 2 })
+  return playerView(game.state, 1, game.now)!
+}
 
 describe('messages', () => {
-  it('reads a join with a long secret', () => {
+  it('reads a join', () => {
     expect(parseJoin({ secret, extra: 1 })).toEqual({ secret })
   })
 
   it('refuses a join without one', () => {
-    for (const bad of [...junk, { secret: 'short' }, { secret: 'G'.repeat(32) }, { secret: 'a'.repeat(33) }, { secret: ` ${secret}` }, { secret: 5 }]) {
+    const wrong = [{ secret: 7 }, { secret: 'a' }, { secret: `${secret}a` }]
+    for (const bad of [...junk, ...wrong, { secret: 'G'.repeat(32) }, { secret: ` ${secret}` }]) {
       expect(parseJoin(bad)).toBeNull()
     }
   })
 
-  it('reads a tap', () => {
-    expect(parseTap({ id: secret })).toEqual({ id: secret })
+  it('reads a choice, and only what the choice holds', () => {
+    expect(parseChoice('name', { name: 'Nisse', player: 9 })).toEqual({
+      type: 'name',
+      name: 'Nisse',
+    })
+    expect(parseChoice('character', { character: 7, player: 9 })).toEqual({
+      type: 'character',
+      character: 7,
+    })
+    expect(parseChoice('size', { size: 'small' })).toEqual({ type: 'size', size: 'small' })
   })
 
-  it('refuses a broken tap', () => {
-    for (const bad of [...junk, { id: '' }, { id: 7 }, { id: 'x'.repeat(5000) }]) {
-      expect(parseTap(bad)).toBeNull()
+  it('refuses a broken choice', () => {
+    for (const bad of junk) {
+      for (const event of ['name', 'character', 'size', 'start']) {
+        expect(parseChoice(event, bad)).toBeNull()
+      }
     }
+    expect(parseChoice('name', { name: 'x'.repeat(201) })).toBeNull()
+    for (const character of [-1, 8, 1.5, '1', null]) {
+      expect(parseChoice('character', { character })).toBeNull()
+    }
+    expect(parseChoice('size', { size: 'toString' })).toBeNull()
+    expect(parseChoice('exclude', { name: 'x', character: 1, size: 'small' })).toBeNull()
   })
 
-  it('reads a view', () => {
-    expect(parseView({ publicId: 1, taps: 0, extra: 1 })).toEqual({ publicId: 1, taps: 0 })
+  it('reads a view in the lobby and in a game', () => {
+    const lobby = playerView(table(3).state, 2, 0)
+    expect(parseView(lobby)).toEqual(lobby)
+    expect(parseView(started())).toEqual(started())
   })
 
   it('refuses a broken view', () => {
-    const bad = [{ publicId: 0, taps: 0 }, { publicId: 9, taps: 0 }, { publicId: 1, taps: -1 }, { publicId: 1.5, taps: 0 }, { publicId: 1, taps: 1.5 }, { publicId: '1', taps: 1 }]
-    for (const value of [...junk, ...bad]) expect(parseView(value)).toBeNull()
+    const view = started()
+    const broken: Partial<Record<keyof typeof view, unknown>>[] = [
+      { phase: 'party' },
+      { language: 'de' },
+      { game: -1 },
+      { round: 1.5 },
+      { timeLeftMs: -1 },
+      { reveal: {} },
+      { result: { winner: 'nobody', saboteur: 1 } },
+      { id: 9 },
+      { id: 4 },
+      { role: 'king' },
+      { players: null },
+      { players: [...view.players, { id: 4, name: '', character: 8 }] },
+      { players: [...view.players, { id: 4, name: 5, character: 4 }] },
+      { players: [...view.players, { id: 0, name: '', character: 4 }] },
+      { size: 'huge' },
+      { difficulty: 'epic' },
+      { done: 1 },
+      { seen: [1] },
+    ]
+    for (const bad of junk) expect(parseView(bad)).toBeNull()
+    for (const change of broken) {
+      expect(parseView({ ...view, ...change }), JSON.stringify(change)).toBeNull()
+    }
+  })
+
+  it('reads why a phone is not in the game', () => {
+    expect(parseRefused({ reason: 'full', language: 'en' })).toEqual({
+      reason: 'full',
+      language: 'en',
+    })
+    for (const bad of [...junk, { reason: 'x', language: 'sv' }, { reason: 'full' }]) {
+      expect(parseRefused(bad)).toBeNull()
+    }
   })
 })
 

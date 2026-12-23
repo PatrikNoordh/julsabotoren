@@ -1,18 +1,42 @@
+import type { Language, Size } from '../../game/game.ts'
+
 export interface Texts {
   title: string
   notConnected: string
   connecting: string
   scanTheTv: string
   room: string
-  openOnPhone: string
-  tap: string
-  taps: string
+  scanToJoin: string
   online: string
   offline: string
-  player: string
+  emptySeat: string
+  start: string
+  needPlayers: string
+  needCandidates: string
+  canBeSaboteur: string
+  cannotBeSaboteur: string
+  remove: string
+  language: string
+  yourName: string
+  chooseCharacter: string
+  taken: string
+  chooseSize: string
+  sizes: Record<Size, string>
+  full: string
+  started: string
+  removed: string
+  joinAgain: string
+  gameStarted: string
+  lookAtTv: string
+  newRoom: string
+  /** One per public id: the name of a player who has not written one. */
+  readyNames: string[]
+  /** One per character, for those who cannot see it. */
+  characterNames: string[]
 }
 
-export type Language = 'sv' | 'en'
+/** The same key in both, so that the TV's buttons can name each language in itself. */
+export const languageNames: Record<Language, string> = { sv: 'Svenska', en: 'English' }
 
 export const texts: Record<Language, Texts> = {
   sv: {
@@ -21,12 +45,49 @@ export const texts: Record<Language, Texts> = {
     connecting: 'Ansluter …',
     scanTheTv: 'Skanna koden på TV:n',
     room: 'Rum',
-    openOnPhone: 'Öppna på telefonen',
-    tap: 'Tryck på paketet',
-    taps: 'Tryck',
+    scanToJoin: 'Skanna för att vara med',
     online: 'Ansluten',
     offline: 'Borta',
-    player: 'Spelare',
+    emptySeat: 'Ledig plats',
+    start: 'Starta spelet',
+    needPlayers: 'Minst 3 spelare behövs',
+    needCandidates: 'Minst 2 måste kunna bli sabotör',
+    canBeSaboteur: 'Kan bli sabotör',
+    cannotBeSaboteur: 'Blir inte sabotör',
+    remove: 'Ta bort',
+    language: 'Språk',
+    yourName: 'Ditt namn',
+    chooseCharacter: 'Välj figur',
+    taken: 'Upptagen',
+    chooseSize: 'Välj storlek',
+    sizes: { small: 'Liten', medium: 'Mellan', large: 'Stor' },
+    full: 'Det finns ingen plats',
+    started: 'Spelet har redan börjat',
+    removed: 'Du är inte med längre',
+    joinAgain: 'Gå med igen',
+    gameStarted: 'Spelet har börjat',
+    lookAtTv: 'Titta på TV:n',
+    newRoom: 'Nytt rum',
+    readyNames: [
+      'Pepparkaka',
+      'Lussekatt',
+      'Knäck',
+      'Clementin',
+      'Polkagris',
+      'Julgröt',
+      'Skumtomte',
+      'Nejlika',
+    ],
+    characterNames: [
+      'Stjärnan',
+      'Ringen',
+      'Triangeln',
+      'Fyrkanten',
+      'Hjärtat',
+      'Romben',
+      'Korset',
+      'Månen',
+    ],
   },
   en: {
     title: 'Julsabotören',
@@ -34,11 +95,48 @@ export const texts: Record<Language, Texts> = {
     connecting: 'Connecting …',
     scanTheTv: 'Scan the code on the TV',
     room: 'Room',
-    openOnPhone: 'Open on the phone',
-    tap: 'Tap the present',
-    taps: 'Taps',
+    scanToJoin: 'Scan to join',
     online: 'Connected',
     offline: 'Away',
-    player: 'Player',
+    emptySeat: 'Free seat',
+    start: 'Start the game',
+    needPlayers: 'At least 3 players are needed',
+    needCandidates: 'At least 2 must be able to be the saboteur',
+    canBeSaboteur: 'Can be saboteur',
+    cannotBeSaboteur: 'Will not be saboteur',
+    remove: 'Remove',
+    language: 'Language',
+    yourName: 'Your name',
+    chooseCharacter: 'Pick a character',
+    taken: 'Taken',
+    chooseSize: 'Pick a size',
+    sizes: { small: 'Small', medium: 'Medium', large: 'Large' },
+    full: 'There is no room',
+    started: 'The game has already started',
+    removed: 'You are no longer in',
+    joinAgain: 'Join again',
+    gameStarted: 'The game has started',
+    lookAtTv: 'Look at the TV',
+    newRoom: 'New room',
+    readyNames: [
+      'Gingerbread',
+      'Saffron Bun',
+      'Toffee',
+      'Clementine',
+      'Candy Cane',
+      'Porridge',
+      'Marshmallow',
+      'Clove',
+    ],
+    characterNames: [
+      'Star',
+      'Circle',
+      'Triangle',
+      'Square',
+      'Heart',
+      'Diamond',
+      'Cross',
+      'Moon',
+    ],
   },
 }

@@ -33,56 +33,354 @@ body {
   font-size: 6rem;
 }
 
-.mark {
-  font-size: 5rem;
-  line-height: 1;
+button {
+  border: 0.2rem solid var(--text);
+  border-radius: 1rem;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.phone {
+button:active:enabled {
+  transform: scale(0.95);
+}
+
+button:disabled {
+  cursor: default;
+}
+
+.character {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+/* Phone. --cell is the size of a touch target, set by the player's choice. */
+
+.phone,
+.notice {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   touch-action: manipulation;
 }
 
-.phone button {
-  width: min(100%, 20rem);
-  min-height: 16rem;
+.phone {
+  --columns: 4;
+  justify-content: flex-start;
+  font-size: 1.25rem;
+}
+
+.phone[data-size='small'] {
+  --columns: 4;
+  max-width: 18rem;
+  margin: 0 auto;
+  font-size: 1rem;
+}
+
+.phone[data-size='large'] {
+  --columns: 3;
+  font-size: 1.75rem;
+}
+
+.phone p {
+  margin: 0;
+}
+
+.me {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 0.5rem;
+}
+
+.me .character {
+  width: 6em;
+}
+
+.me form {
+  width: 100%;
+}
+
+.me label {
+  display: flex;
+  align-items: center;
   justify-content: center;
-  border: 0.4rem solid var(--text);
-  border-radius: 2rem;
-  background: var(--action);
+  gap: 0.5rem;
+}
+
+.me input {
+  min-width: 0;
+  width: 100%;
+  max-width: 14em;
+  padding: 0.5em;
+  border: 0.2rem solid var(--text);
+  border-radius: 0.8rem;
+  background: var(--card);
   color: var(--text);
   font: inherit;
-  -webkit-tap-highlight-color: transparent;
+  text-align: center;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
-.phone button:active:enabled {
-  transform: scale(0.95);
+.me input::placeholder {
+  color: var(--text);
+  opacity: 1;
 }
 
-.phone button:disabled {
-  background: var(--actionOff);
+.characters {
+  width: 100%;
+  max-width: 26rem;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), 1fr);
+  gap: 0.5rem;
 }
 
-.players {
+.characters button {
+  position: relative;
+  padding: 0.25rem;
+  border-color: transparent;
+}
+
+.characters button[aria-pressed='true'],
+.sizes button[aria-pressed='true'] {
+  border-color: var(--text);
+  background: var(--action);
+}
+
+.characters button:disabled .character {
+  opacity: 0.35;
+}
+
+.lock {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  font-size: 1.75rem;
+}
+
+.lost-it {
+  border-color: var(--warning) !important;
+  animation: shake 0.4s 2;
+}
+
+@keyframes shake {
+  25% {
+    transform: translateX(-0.4rem);
+  }
+  75% {
+    transform: translateX(0.4rem);
+  }
+}
+
+.sizes {
+  width: 100%;
+  max-width: 26rem;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.sizes button {
+  min-height: 4.5rem;
+  line-height: 1;
+}
+
+.sizes .small {
+  font-size: 1.25rem;
+}
+
+.sizes .medium {
+  font-size: 2.25rem;
+}
+
+.sizes .large {
+  font-size: 3.5rem;
+}
+
+.lost {
+  font-weight: bold;
+}
+
+.again {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 1rem;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 20rem);
+  padding: 1rem;
+  background: var(--action);
+}
+
+/* TV. Sized by the screen, so that it reads from the sofa. */
+
+.tv {
+  font-size: min(1.5vw, 2.6vh);
+}
+
+.tv h1,
+.tv p {
+  margin: 0;
+}
+
+.tv h1 {
+  font-size: 2.4em;
+}
+
+.tv button {
+  padding: 0.3em 0.6em;
+}
+
+.lobby {
+  flex-direction: row;
+  gap: 2vw;
+  padding: 2vh 2vw;
+}
+
+.join {
+  width: 28vw;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5vh;
+  font-size: 1.2em;
+}
+
+.qr {
+  width: min(24vw, 42vh);
+  height: auto;
+  border-radius: 1rem;
+}
+
+.code {
+  font-size: 2.6em;
+  letter-spacing: 0.15em;
+  vertical-align: middle;
+}
+
+.address {
+  font-size: 0.8em;
+}
+
+.table {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5vh;
+}
+
+.seats {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1vw;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.players li {
-  min-width: 10rem;
+.seats li {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 1rem;
+  justify-content: center;
+  gap: 0.8vh;
+  padding: 1.5vh 0.8vw;
   border-radius: 1rem;
   background: var(--card);
+}
+
+.lobby .seats li {
+  min-height: 34vh;
+  gap: 0.6vh;
+  padding-block: 1vh;
+}
+
+.lobby .face .character {
+  width: min(7vw, 11vh);
+}
+
+.seats .empty {
+  border: 0.2rem dashed var(--actionOff);
+  background: none;
+  opacity: 0.7;
+}
+
+.face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5vh;
+}
+
+.face .character {
+  width: min(9vw, 15vh);
+}
+
+.face .name {
+  max-width: 100%;
+  font-size: 1.3em;
+}
+
+.face .status {
+  line-height: 1.3;
+}
+
+.away .character {
+  opacity: 0.3;
+}
+
+.away .status {
+  color: var(--warning);
+  font-weight: bold;
+}
+
+.tv .mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  font-size: 0.85em;
+}
+
+.tv .mark[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--ink);
+}
+
+.tv .quiet {
+  border-color: var(--actionOff);
+  background: none;
+  font-size: 0.85em;
+}
+
+.tv .start {
+  background: var(--action);
+  font-size: 1.8em;
+}
+
+.tv .start:disabled {
+  border-color: var(--actionOff);
+  background: var(--actionOff);
+  opacity: 0.6;
+}
+
+.hint {
+  min-height: 1.5em;
+}
+
+.languages {
+  display: flex;
+  gap: 1vw;
+}
+
+.tv .languages button[aria-pressed='true'] {
+  background: var(--action);
 }
