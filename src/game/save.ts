@@ -1,5 +1,6 @@
-// The TV saves its state so that a reload does not end the game. The end time is kept as it
-// is, on the TV's own clock, so the timer goes on.
+// The TV saves its state so that a reload does not end the game. A loaded phase gets back the
+// time that was left when it was saved. So the TV saves on every change, and about once a
+// second while a timer runs: what passed since the last save is given back.
 
 import { config } from './config.ts'
 import type { Difficulty, GameState, LogEntry, Phase, Player } from './game.ts'
@@ -64,6 +65,7 @@ function isGameState(value: unknown): value is GameState {
     (phase === 'lobby' ? saboteur === null : isPlayerId(saboteur)) &&
     (pointedOut === null || isPlayerId(pointedOut)) &&
     (phases[phase].timed ? Number.isFinite(endsAt) : endsAt === null) &&
+    isCount(value.game) &&
     isCount(value.round) &&
     isCount(value.sleigh) &&
     isCount(value.target) &&
@@ -72,12 +74,12 @@ function isGameState(value: unknown): value is GameState {
   )
 }
 
-export function saveGame(state: GameState): string {
-  return JSON.stringify({ version, state })
+export function saveGame(state: GameState, now: number): string {
+  return JSON.stringify({ version, savedAt: now, state })
 }
 
 /** Null when the text is not a saved game. */
-export function loadGame(text: string): GameState | null {
+export function loadGame(text: string, now: number): GameState | null {
   let saved: unknown
   try {
     saved = JSON.parse(text)
@@ -85,5 +87,8 @@ export function loadGame(text: string): GameState | null {
     return null
   }
   if (!isObject(saved) || saved.version !== version) return null
-  return isGameState(saved.state) ? saved.state : null
+  const { savedAt, state } = saved
+  if (typeof savedAt !== 'number' || !Number.isFinite(savedAt) || !isGameState(state)) return null
+  if (state.endsAt === null) return state
+  return { ...state, endsAt: now + Math.max(0, state.endsAt - savedAt) }
 }

@@ -25,21 +25,28 @@ const phases: Phase[] = ['lobby', 'role', 'work', 'meeting', 'vote', 'reveal', '
 
 describe('saving', () => {
   it.each(phases)('gives the same state back in %s', (phase) => {
-    const { state } = playedTo(phase)
+    const { state, now } = playedTo(phase)
     expect(state.phase).toBe(phase)
-    expect(loadGame(saveGame(state))).toEqual(state)
+    expect(loadGame(saveGame(state, now), now)).toEqual(state)
   })
 
-  it('keeps the end time, so the timer goes on', () => {
+  it('keeps the time that was left when saved, however long the reload takes', () => {
     const game = playedTo('work')
-    const end = game.state.endsAt
-    const loaded = loadGame(saveGame(game.state))
-    expect(loaded?.endsAt).toBe(end)
+    const saved = saveGame(game.state, game.now + 5000)
+    const later = game.now + 600_000
+    const left = (game.state.endsAt ?? 0) - (game.now + 5000)
+    expect(loadGame(saved, later)?.endsAt).toBe(later + left)
+  })
+
+  it('leaves no time when the save was made after the end', () => {
+    const game = playedTo('work')
+    const saved = saveGame(game.state, (game.state.endsAt ?? 0) + 1000)
+    expect(loadGame(saved, 5)?.endsAt).toBe(5)
   })
 
   it('does not take what is not a saved game', () => {
     const { state } = playedTo('reveal')
-    const saved = saveGame(state)
+    const saved = saveGame(state, 1000)
     const broken = [
       '',
       'nonsense',
@@ -48,6 +55,8 @@ describe('saving', () => {
       '{}',
       saved.slice(0, -1),
       saved.replace('"version":1', '"version":0'),
+      saved.replace('"savedAt":1000', '"savedAt":null'),
+      saved.replace('"game":1', '"game":-1'),
       saved.replace('"phase":"reveal"', '"phase":"party"'),
       saved.replace('"sleigh":1', '"sleigh":"1"'),
       saved.replace('"players":[', '"players":[null,'),
@@ -60,7 +69,7 @@ describe('saving', () => {
     ]
     for (const text of broken) {
       expect(text).not.toBe(saved)
-      expect(loadGame(text), text).toBeNull()
+      expect(loadGame(text, 1000), text).toBeNull()
     }
   })
 })
