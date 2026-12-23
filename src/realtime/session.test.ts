@@ -598,6 +598,121 @@ describe('events from phones', () => {
   })
 })
 
+/** At work with something in the sleigh, and phone 1 the saboteur: the host's random is 0. */
+function withPresents() {
+  const made = atWork()
+  for (let n = 0; n < config.taskBurst; n++) {
+    for (const phone of made.phones) phone.send({ type: 'task' })
+  }
+  settle(made.network)
+  vi.advanceTimersByTime(config.viewEveryMs)
+  settle(made.network)
+  const takes = Math.round(config.sabotage.takesPerPlayer * 3)
+  return { ...made, takes, full: config.taskBurst * 3 }
+}
+
+describe('the snow globe over the network', () => {
+  it('sends the same kinds of messages for the saboteur as for an elf', () => {
+    /** All that went over the network around one phone's tap, or around none. */
+    function traffic(tapper: number | null) {
+      const { network, phones, room } = withPresents()
+      const before = network.sent.length
+      if (tapper) phones[tapper - 1]!.send({ type: 'globe' })
+      settle(network)
+      vi.advanceTimersByTime(config.sabotage.delayMs.max + 2000)
+      settle(network)
+      const messages = network.sent.slice(before).map(({ topic, event, payload: sent }) => {
+        const payload = sent as { globeWaitMs?: number }
+        const to = [1, 2, 3].find((n) => topic === playerTopic(room, secretOf(n)))
+        const who = to === (tapper ?? 0) ? 'tapper' : 'other'
+        const wait = (payload.globeWaitMs ?? 0) > 0
+        return `${who} ${event} ${Object.keys(payload).sort().join()} ${wait}`
+      })
+      return messages.sort()
+    }
+    const saboteur = traffic(1)
+    expect(saboteur).toEqual(traffic(2))
+    // Without a tap there are only the phones' regular questions. A tap adds itself and one
+    // answer to it, and the drop that follows adds nothing.
+    const quiet = traffic(null)
+    expect(saboteur).toHaveLength(quiet.length + 2)
+    expect(saboteur.filter((m) => m.includes(' globe '))).toHaveLength(1)
+  })
+
+  it('drops the sleigh after the delay, without waiting for the next second', () => {
+    const { network, tv, phones, takes, full } = withPresents()
+    vi.advanceTimersByTime(137)
+    phones[0].send({ type: 'globe' })
+    network.flush()
+    vi.advanceTimersByTime(config.sabotage.delayMs.min - 1)
+    network.flush()
+    expect(tv.state?.view.sleigh).toBe(full)
+    vi.advanceTimersByTime(1)
+    expect(tv.state?.view).toMatchObject({ sleigh: full - takes, sabotages: 1 })
+  })
+
+  it('drops once when the TV is reloaded while it waits', () => {
+    const { network, tv, host, startTv, phones, takes, full } = withPresents()
+    phones[0].send({ type: 'globe' })
+    settle(network)
+    host.stop()
+    network.flush()
+    vi.advanceTimersByTime(60_000)
+    startTv()
+    network.flush()
+    expect(tv.state?.view.sleigh).toBe(full)
+    vi.advanceTimersByTime(config.sabotage.delayMs.max)
+    network.flush()
+    expect(tv.state?.view.sleigh).toBe(full - takes)
+    startTv()
+    network.flush()
+    vi.advanceTimersByTime(config.sabotage.delayMs.max)
+    expect(tv.state?.view.sleigh).toBe(full - takes)
+  })
+
+  it('tells a phone how long is left, also after a reload of the phone', () => {
+    const { network, phones, phone } = withPresents()
+    phones[1].send({ type: 'globe' })
+    settle(network)
+    expect(phones[1].seen.state.view?.globeWaitMs).toBeGreaterThan(0)
+    expect(phones[1].seen.state.pending).toEqual([])
+    phones[1].leave()
+    vi.advanceTimersByTime(5000)
+    const again = phone(2)
+    const left = again.seen.state.view?.globeWaitMs ?? 0
+    expect(left).toBeGreaterThan(0)
+    expect(left).toBeLessThanOrEqual(config.sabotage.waitMs - 5000)
+  })
+
+  it('is not sent again once the TV has said to wait', () => {
+    const { network, host, room, phones } = withPresents()
+    const [a] = phones
+    host.stop()
+    network.flush()
+    a.send({ type: 'globe' })
+    a.send({ type: 'globe' })
+    expect(network.sent.filter((m) => m.event === 'globe')).toHaveLength(1)
+    const forger = network.device().open(playerTopic(room, secretOf(1)), quiet)
+    forger.send('view', { ...a.seen.state.view, globeWaitMs: 4000 })
+    network.flush()
+    expect(a.seen.state.pending).toEqual([])
+  })
+
+  it('sends a tap made while the TV was away when it is back', () => {
+    const { network, tv, host, startTv, phones, takes, full } = withPresents()
+    host.stop()
+    network.flush()
+    phones[0].send({ type: 'globe' })
+    network.flush()
+    startTv()
+    network.flush()
+    vi.advanceTimersByTime(config.resendMs)
+    settle(network)
+    vi.advanceTimersByTime(config.sabotage.delayMs.max)
+    expect(tv.state?.view.sleigh).toBe(full - takes)
+  })
+})
+
 describe('lobby choices while the TV is away', () => {
   it('arrive when it is back, the latest of each', () => {
     const { network, host, startTv, players, phone } = setup()

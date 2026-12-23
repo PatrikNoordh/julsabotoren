@@ -33,7 +33,12 @@ type Outgoing = { id: string; since: number; sentAt: number } & (
   | { kind: 'choice'; choice: Choice }
 )
 
-const phaseOf: Record<Action['type'], Phase> = { looked: 'role', task: 'work', vote: 'vote' }
+const phaseOf: Record<Action['type'], Phase> = {
+  looked: 'role',
+  task: 'work',
+  globe: 'work',
+  vote: 'vote',
+}
 
 /** How often the phone looks at what is waiting. */
 const pulseMs = 500
@@ -44,6 +49,8 @@ function stillWanted(item: Outgoing, view: PlayerView): boolean {
   if (item.kind === 'choice') return item.choice.type === 'size' || view.phase === 'lobby'
   const { event, game, round } = item
   if (view.game !== game || view.round !== round || view.phase !== phaseOf[event.type]) return false
+  // Refused: sent again, it would count when the wait is over, long after the tap.
+  if (event.type === 'globe') return view.globeWaitMs === 0
   return event.type === 'task' || !view.done
 }
 
@@ -181,7 +188,7 @@ export function joinRoom(
     send(event: Action) {
       const view = state.view
       if (!view || view.phase !== phaseOf[event.type]) return
-      // Any number of tasks may wait. One look and one vote are enough.
+      // Any number of tasks may wait. One look, one globe tap and one vote are enough.
       const waits = outbox.some((item) => item.kind === 'event' && item.event.type === event.type)
       if (event.type !== 'task' && (waits || view.done)) return
       queue({ ...stamp(), kind: 'event', event, game: view.game, round: view.round })

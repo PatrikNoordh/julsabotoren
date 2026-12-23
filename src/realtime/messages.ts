@@ -12,7 +12,10 @@ export interface Join {
 export type Choice = LobbyEvent extends infer E ? (E extends unknown ? Omit<E, 'player'> : never) : never
 /** What a player does in a game, without who and when: the phone and the TV add those. */
 export type Action =
-  { type: 'looked' } | { type: 'task' } | { type: 'vote'; target: number | 'skip' }
+  | { type: 'looked' }
+  | { type: 'task' }
+  | { type: 'globe' }
+  | { type: 'vote'; target: number | 'skip' }
 /** A phone event as it arrives. The TV fills in the player. */
 export type SentEvent = PhoneEvent extends infer E
   ? E extends unknown
@@ -105,7 +108,7 @@ export function parseEvent(type: string, payload: unknown): SentEvent | null {
   const { game, round, target } = payload
   if (!isCount(game) || !isCount(round)) return null
   const sent = { id, game, round }
-  if (type === 'looked' || type === 'task') return { ...sent, type }
+  if (type === 'looked' || type === 'task' || type === 'globe') return { ...sent, type }
   if (type !== 'vote' || !(target === 'skip' || isId(target))) return null
   return { ...sent, type, target }
 }
@@ -132,7 +135,7 @@ export function parseRefused(payload: unknown): Refused | null {
 function isView(value: unknown): value is PlayerView {
   if (!isObject(value)) return false
   const { phase, language, game, round, timeLeftMs, reveal, result } = value
-  const { id, role, players, size, difficulty, done, seen } = value
+  const { id, role, players, size, difficulty, done, seen, globeWaitMs } = value
   return (
     isKey(phases, phase) &&
     isKey(languages, language) &&
@@ -148,6 +151,8 @@ function isView(value: unknown): value is PlayerView {
     isKey(sizes, size) &&
     isKey(difficulties, difficulty) &&
     typeof done === 'boolean' &&
+    typeof globeWaitMs === 'number' &&
+    globeWaitMs >= 0 &&
     Array.isArray(seen) &&
     seen.every((entry) => typeof entry === 'string')
   )
