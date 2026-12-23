@@ -3,14 +3,18 @@
 import { config } from './config.ts'
 import { apply, newGame, type GameEvent, type GameState, type PhoneEvent } from './game.ts'
 
-type Action = { type: 'looked' } | { type: 'task' } | { type: 'vote'; target: number | 'skip' }
+type Action =
+  | { type: 'looked' }
+  | { type: 'task' }
+  | { type: 'globe' }
+  | { type: 'vote'; target: number | 'skip' }
 
 export interface Table {
   state: GameState
   now: number
   send(event: GameEvent, random?: number): GameState
   /** A phone event with a fresh id, in the current game and round. */
-  act(player: number, action: Action): GameState
+  act(player: number, action: Action, random?: number): GameState
   /** Many tasks at once, past the limit on how fast one phone can finish them. */
   tasks(player: number, count: number): GameState
   /** Lets the current phase's timer run out. */
@@ -28,10 +32,10 @@ export function table(players = 4): Table {
       self.state = apply(self.state, event, { now: self.now, random: () => random })
       return self.state
     },
-    act(player, action) {
+    act(player, action, random) {
       const { game, round } = self.state
       const event: PhoneEvent = { ...action, player, id: `event-${++next}`, game, round }
-      return self.send(event)
+      return self.send(event, random)
     },
     tasks(player, count) {
       for (let task = 0; task < count; task++) {

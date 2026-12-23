@@ -2,7 +2,7 @@
 // reaches a screen by accident. Score and log stay on the TV: a point for a correct vote
 // would tell who the saboteur is.
 
-import type { Difficulty, GameState, Language, Phase, Player, Size } from './game.ts'
+import type { Difficulty, GameState, Language, LogEntry, Phase, Player, Size } from './game.ts'
 
 export type Role = 'elf' | 'saboteur'
 
@@ -48,6 +48,8 @@ export interface TvView extends Shared {
   target: number
   /** Tasks finished this round, by everyone together. */
   roundTasks: number
+  /** Sabotages this round that have dropped. All of them once work is over. */
+  sabotages: number
 }
 
 export interface PlayerView extends Shared {
@@ -61,6 +63,8 @@ export interface PlayerView extends Shared {
   done: boolean
   /** The ids of this player's events that counted this round. */
   seen: string[]
+  /** Left of this player's wait for the snow globe. The same for every role. */
+  globeWaitMs: number
 }
 
 function result({ phase, saboteur, pointedOut, sleigh, target }: GameState): Result | null {
@@ -94,6 +98,10 @@ function done(state: GameState, player: GameState['players'][number]): boolean {
   return state.phase === 'vote' && player.vote !== null
 }
 
+function thisRound({ log, round }: GameState, type: LogEntry['type']): number {
+  return log.filter((entry) => entry.type === type && entry.round === round).length
+}
+
 export function tvView(state: GameState, now: number): TvView {
   return {
     ...shared(state, now),
@@ -104,8 +112,9 @@ export function tvView(state: GameState, now: number): TvView {
     })),
     sleigh: state.sleigh,
     target: state.target,
-    roundTasks: state.log.filter((entry) => entry.type === 'task' && entry.round === state.round)
-      .length,
+    roundTasks: thisRound(state, 'task'),
+    // A sabotage that still waits is not told: it would point at who just tapped.
+    sabotages: thisRound(state, 'sabotage') - state.drops.length,
   }
 }
 
@@ -123,5 +132,6 @@ export function playerView(state: GameState, id: number, now: number): PlayerVie
     difficulty: player.difficulty,
     done: done(state, player),
     seen: [...player.seen],
+    globeWaitMs: state.phase === 'work' ? Math.max(0, player.globeAt - now) : 0,
   }
 }

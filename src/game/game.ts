@@ -26,10 +26,12 @@ export interface Player {
   seen: string[]
   /** When this player's allowance of tasks is full again, on the TV's clock. */
   taskAt: number
+  /** When this player may tap the snow globe again, on the TV's clock. */
+  globeAt: number
 }
 
 export interface LogEntry {
-  type: 'task' | 'correctVote'
+  type: 'task' | 'correctVote' | 'sabotage'
   player: number
   round: number
 }
@@ -48,6 +50,8 @@ export interface GameState {
   saboteur: number | null
   sleigh: number
   target: number
+  /** When each sabotage that has not dropped yet does so, on the TV's clock. */
+  drops: number[]
   pointedOut: number | null
   log: LogEntry[]
 }
@@ -57,7 +61,10 @@ export interface GameState {
  * what the phone wrote. `id` stays the same when the phone sends the event again.
  */
 export type PhoneEvent = { player: number; id: string; game: number; round: number } & (
-  { type: 'looked' } | { type: 'task' } | { type: 'vote'; target: number | 'skip' }
+  | { type: 'looked' }
+  | { type: 'task' }
+  | { type: 'globe' }
+  | { type: 'vote'; target: number | 'skip' }
 )
 
 export type GameEvent =
@@ -95,6 +102,7 @@ export function newGame(): GameState {
     saboteur: null,
     sleigh: 0,
     target: 0,
+    drops: [],
     pointedOut: null,
     log: [],
   }
@@ -139,6 +147,7 @@ function newPlayer(id: number, character: number): Player {
     vote: null,
     seen: [],
     taskAt: 0,
+    globeAt: 0,
   }
 }
 
@@ -159,6 +168,7 @@ function startRound(state: GameState, round: number, now: number): GameState {
     looked: false,
     vote: null,
     seen: [],
+    globeAt: 0,
   }))
   return enter({ ...state, round, players, pointedOut: null }, 'role', now)
 }
@@ -187,12 +197,22 @@ function closeVote(state: GameState, now: number): GameState {
   return enter({ ...state, players, log, pointedOut: mostVoted(state.players) }, 'reveal', now)
 }
 
+/** Lets the sleigh drop for every sabotage that is due by then. */
+function drop(state: GameState, by: number): GameState {
+  const drops = state.drops.filter((at) => at > by)
+  const due = state.drops.length - drops.length
+  if (due === 0) return state
+  const takes = due * Math.round(config.sabotage.takesPerPlayer * state.players.length)
+  return { ...state, drops, sleigh: Math.max(0, state.sleigh - takes) }
+}
+
 function nextPhase(state: GameState, now: number): GameState {
   switch (state.phase) {
     case 'role':
       return enter(state, 'work', now)
     case 'work':
-      return enter(state, 'meeting', now)
+      // What still waits drops now, before the meeting shows its numbers.
+      return enter(drop(state, Infinity), 'meeting', now)
     case 'meeting':
       return enter(state, 'vote', now)
     case 'vote':
@@ -225,7 +245,7 @@ function start(state: GameState, { now, random }: Context): GameState {
   return startRound(fresh, 1, now)
 }
 
-function act(state: GameState, event: PhoneEvent, now: number): GameState {
+function act(state: GameState, event: PhoneEvent, { now, random }: Context): GameState {
   const player = state.players.find(({ id }) => id === event.player)
   if (!player || event.game !== state.game || event.round !== state.round) return state
   if (player.seen.includes(event.id)) return state
@@ -248,6 +268,19 @@ function act(state: GameState, event: PhoneEvent, now: number): GameState {
         ...withPlayer(state, player.id, { score, seen, taskAt }),
         sleigh: Math.min(state.target, state.sleigh + 1),
         log: [...state.log, { type: 'task', player: player.id, round: state.round }],
+      }
+    }
+    case 'globe': {
+      if (state.phase !== 'work' || now < player.globeAt) return state
+      // Every player's tap is taken and starts the same wait. Only the saboteur's drops.
+      const globeAt = now + config.sabotage.waitMs
+      const next = withPlayer(state, player.id, { globeAt, seen })
+      if (player.id !== state.saboteur) return next
+      const { min, max } = config.sabotage.delayMs
+      return {
+        ...next,
+        drops: [...state.drops, now + min + Math.floor(random() * (max - min + 1))],
+        log: [...state.log, { type: 'sabotage', player: player.id, round: state.round }],
       }
     }
     case 'vote': {
@@ -319,11 +352,11 @@ export function apply(state: GameState, event: GameEvent, context: Context): Gam
       }))
       return { ...newGame(), language: state.language, game: state.game, players }
     }
-    case 'tick':
-      return state.endsAt !== null && context.now >= state.endsAt
-        ? nextPhase(state, context.now)
-        : state
+    case 'tick': {
+      const due = drop(state, context.now)
+      return due.endsAt !== null && context.now >= due.endsAt ? nextPhase(due, context.now) : due
+    }
     default:
-      return act(state, event, context.now)
+      return act(state, event, context)
   }
 }

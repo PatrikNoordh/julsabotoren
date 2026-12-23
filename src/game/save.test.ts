@@ -15,6 +15,7 @@ function playedTo(phase: Phase): Table {
   if (phase === 'role') return game
   game.to('work')
   game.act(1, { type: 'task' })
+  game.act(2, { type: 'globe' })
   if (phase === 'work') return game
   game.to('vote')
   game.act(1, { type: 'vote', target: 2 })
@@ -56,7 +57,7 @@ describe('saving', () => {
       '[]',
       '{}',
       saved.slice(0, -1),
-      saved.replace('"version":3', '"version":2'),
+      saved.replace('"version":4', '"version":3'),
       saved.replace('"taskAt":0', '"taskAt":null'),
       saved.replace('"language":"sv"', '"language":"de"'),
       saved.replace('"name":""', '"name":5'),
@@ -67,7 +68,7 @@ describe('saving', () => {
       saved.replace('"savedAt":1000', '"savedAt":null'),
       saved.replace('"game":1', '"game":-1'),
       saved.replace('"phase":"reveal"', '"phase":"party"'),
-      saved.replace('"sleigh":1', '"sleigh":"1"'),
+      saved.replace('"sleigh":0', '"sleigh":"0"'),
       saved.replace('"players":[', '"players":[null,'),
       saved.replace('"looked":true', '"looked":1'),
       saved.replace('"vote":"skip"', '"vote":"no"'),
@@ -85,7 +86,7 @@ describe('saving', () => {
       saved.replace('"pointedOut":null', '"pointedOut":9'),
       saved.replace(/"endsAt":\d+/, '"endsAt":null'),
       saved.replace('"round":1,"endsAt"', '"round":1.5,"endsAt"'),
-      saved.replace('"target":100', '"target":-1'),
+      saved.replace('"target":240', '"target":-1'),
     ]
     for (const text of broken) {
       expect(text).not.toBe(saved)
