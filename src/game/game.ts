@@ -129,7 +129,9 @@ function mostVoted(players: Player[]): number | null {
 }
 
 function closeVote(state: GameState, now: number): GameState {
-  const correct = state.players.filter((player) => player.vote === state.saboteur)
+  const correct = state.players.filter(
+    (player) => player.vote === state.saboteur && player.id !== state.saboteur,
+  )
   const players = state.players.map((player) =>
     correct.includes(player)
       ? { ...player, score: player.score + config.score.correctVote }

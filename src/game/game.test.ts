@@ -230,6 +230,17 @@ describe('score and log', () => {
   })
 })
 
+describe('a saboteur voting for themselves', () => {
+  it('gets no point for a correct vote', () => {
+    const game = started(2)
+    game.to('vote')
+    game.act(2, { type: 'vote', target: 2 })
+    game.timeUp()
+    expect(game.state.log).toEqual([])
+    expect(game.state.players[1]?.score).toBe(0)
+  })
+})
+
 describe('events that do not fit change nothing', () => {
   const phases: Phase[] = ['role', 'work', 'meeting', 'vote', 'reveal', 'result']
   const wanted = { looked: 'role', task: 'work', vote: 'vote' } as const
