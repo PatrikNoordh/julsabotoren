@@ -134,6 +134,8 @@ export function hostRoom(
         changed()
       },
       onMessage(event, payload) {
+        // The same as joining, without the secret going past the inbox.
+        if (event === 'ask') return join(secret)
         if (link.id === null) return
         const sent = parseEvent(event, payload)
         const choice = sent ? null : parseChoice(event, payload)

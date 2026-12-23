@@ -82,10 +82,16 @@ export function joinRoom(
     onChange(state)
   }
 
+  /**
+   * Anyone with the room code could listen on the inbox, so the secret goes there only to
+   * join, or when the TV has long not answered on the phone's own channel.
+   */
   function ask() {
     lastAsk = Date.now()
     askedAt ??= lastAsk
-    transport.post(inboxTopic(room), 'join', { secret })
+    if (state.view) channel.send('ask', {})
+    const silent = lastAsk - askedAt >= config.inboxAfterMs
+    if (!state.view || silent) transport.post(inboxTopic(room), 'join', { secret })
   }
 
   function keepAsking() {

@@ -701,3 +701,83 @@ describe('after a game', () => {
     expect(network.sent).toHaveLength(sent)
   })
 })
+
+describe('what goes to the inbox, where anyone with the room code could listen', () => {
+  const toInbox = (network: ReturnType<typeof fakeNetwork>, room: string) =>
+    network.sent.filter((m) => m.topic === inboxTopic(room)).length
+
+  /** Lets time pass with messages arriving as they are sent. */
+  const pass = (network: ReturnType<typeof fakeNetwork>, ms: number) => {
+    for (let passed = 0; passed < ms; passed += 500) {
+      vi.advanceTimersByTime(500)
+      network.flush()
+    }
+  }
+
+  it('is nothing from a phone that is in, however long the game and also over a TV reload', () => {
+    const { network, host, startTv, room, phones } = atWork()
+    const joined = toInbox(network, room)
+    pass(network, config.inboxAfterMs * 2)
+    network.connection(phones[0].device, false)
+    network.connection(phones[0].device, true)
+    settle(network)
+    host.stop()
+    network.flush()
+    pass(network, config.askEveryMs)
+    startTv()
+    pass(network, config.inboxAfterMs * 2)
+    expect(toInbox(network, room)).toBe(joined)
+    expect(phones[0].seen.state).toMatchObject({ connected: true, waiting: false })
+  })
+
+  it('is not needed for a reloaded TV to answer a question', () => {
+    const { network, host, startTv, phone } = setup()
+    const a = phone(1)
+    host.stop()
+    network.flush()
+    const next = startTv()
+    next.setLanguage('en')
+    vi.advanceTimersByTime(config.viewEveryMs)
+    network.drop()
+    vi.advanceTimersByTime(config.askEveryMs)
+    settle(network)
+    expect(a.seen.state.view?.language).toBe('en')
+  })
+
+  it('seats a phone again that was removed while it was away', () => {
+    const { network, host, room, players, phone } = setup()
+    const a = phone(1)
+    const joined = toInbox(network, room)
+    network.connection(a.device, false)
+    network.flush()
+    host.remove(1)
+    network.drop()
+    network.connection(a.device, true)
+    settle(network)
+    expect(players()).toHaveLength(1)
+    expect(toInbox(network, room)).toBe(joined)
+  })
+
+  it('is the secret again only when the TV has long not answered on the own channel', () => {
+    const { network, host, startTv, room, players, phone } = setup()
+    const a = phone(1)
+    const joined = toInbox(network, room)
+    network.connection(a.device, false)
+    network.flush()
+    host.remove(1)
+    network.drop()
+    // A reloaded TV has no channel for a removed player: only the inbox reaches it.
+    host.stop()
+    network.flush()
+    startTv()
+    network.connection(a.device, true)
+    network.flush()
+    vi.advanceTimersByTime(config.inboxAfterMs - 1000)
+    settle(network)
+    expect(toInbox(network, room)).toBe(joined)
+    vi.advanceTimersByTime(config.joinRetryMs + 1000)
+    settle(network)
+    expect(players()).toHaveLength(1)
+    expect(a.seen.state).toMatchObject({ connected: true, view: { id: 1 } })
+  })
+})

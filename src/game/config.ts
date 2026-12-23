@@ -36,6 +36,8 @@ export const config = {
   waitingAfterMs: 2000,
   /** How often a phone asks for its view, in case one was lost or the TV is away. */
   askEveryMs: 10_000,
+  /** Unanswered on its own channel this long, a phone asks on the inbox, as when joining. */
+  inboxAfterMs: 20_000,
   /** The longest event id the TV takes. */
   maxIdLength: 32,
   /** The role has to be held this long to count as looked at, so that a brush does not. */
