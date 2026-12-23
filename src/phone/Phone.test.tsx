@@ -7,7 +7,9 @@ import { theme } from '../themes/workshop/theme.ts'
 import { PlayerScreen } from './Phone.tsx'
 
 const screen = (state: PlayerState) =>
-  renderToStaticMarkup(<PlayerScreen state={state} onChoose={() => {}} onRejoin={() => {}} />)
+  renderToStaticMarkup(
+    <PlayerScreen state={state} onChoose={() => {}} onRejoin={() => {}} onSend={() => {}} />,
+  )
 
 function joined(prepare?: (game: ReturnType<typeof table>) => void, id = 1): PlayerState {
   const game = table(3)
@@ -54,7 +56,7 @@ describe('PlayerScreen in the lobby', () => {
 })
 
 describe('PlayerScreen without a place', () => {
-  it.each(['full', 'started', 'removed'] as const)('shows with a picture: %s', (reason) => {
+  it.each(['full', 'started', 'removed', 'moved'] as const)('shows with a picture: %s', (reason) => {
     for (const language of ['sv', 'en'] as const) {
       const html = screen({ ...notJoined, refused: { reason, language } })
       expect(html).toContain(theme.pictures[reason])
@@ -64,11 +66,80 @@ describe('PlayerScreen without a place', () => {
   })
 })
 
-describe('PlayerScreen once the game has started', () => {
-  it('is the same for the saboteur as for an elf', () => {
-    const as = (saboteur: number) =>
-      screen(joined((game) => game.send({ type: 'start' }, picking(saboteur, 3))))
-    expect(as(1)).toBe(as(2))
-    expect(as(1)).toContain(theme.texts.sv.gameStarted)
+const phasesInGame = ['role', 'work', 'meeting', 'vote', 'reveal', 'result'] as const
+
+/** Player 1's screen in a phase of a game where this player is the saboteur. */
+function inPhase(phase: (typeof phasesInGame)[number], saboteur: number, id = 1) {
+  return screen(
+    joined((game) => {
+      game.send({ type: 'start' }, picking(saboteur, 3))
+      game.to(phase)
+    }, id),
+  )
+}
+
+describe('PlayerScreen during a game', () => {
+  const text = theme.texts.sv
+
+  it.each(['role', 'work', 'meeting', 'vote', 'reveal'] as const)(
+    'is the same for the saboteur as for an elf: %s',
+    (phase) => {
+      expect(inPhase(phase, 1)).toBe(inPhase(phase, 2))
+      expect(inPhase(phase, 1)).toContain(theme.pictures.phases[phase])
+    },
+  )
+
+  it('does not hold the role until the button is held', () => {
+    const html = inPhase('role', 1)
+    expect(html).toContain('data-testid="hold"')
+    expect(html).not.toContain(text.roles.saboteur)
+    expect(html).not.toContain(text.roles.elf)
+    expect(html).not.toContain('data-role')
+  })
+
+  it('has a present to tap while working', () => {
+    expect(inPhase('work', 1)).toContain('data-testid="present"')
+  })
+
+  it('offers every other player and skipping in the vote', () => {
+    const html = inPhase('vote', 1)
+    expect(button(html, 'vote-1')).toBe('')
+    for (const id of ['vote-2', 'vote-3', 'vote-skip']) expect(button(html, id)).not.toBe('')
+  })
+
+  it('shows that the vote is in', () => {
+    const state = joined((game) => {
+      game.send({ type: 'start' })
+      game.to('vote')
+      game.act(1, { type: 'vote', target: 2 })
+    })
+    const html = screen(state)
+    expect(html).toContain(theme.pictures.voteIn)
+    expect(html).not.toContain('data-testid="vote-')
+  })
+
+  it('shows that a vote is on its way, and takes no second one', () => {
+    const state = joined((game) => {
+      game.send({ type: 'start' })
+      game.to('vote')
+    })
+    const html = screen({ ...state, pending: ['vote'] })
+    expect(html).toContain(theme.pictures.waiting)
+    expect(html).not.toContain('data-testid="vote-')
+  })
+
+  it('shows with a picture that it waits for the TV', () => {
+    const state = joined((game) => game.send({ type: 'start' }))
+    expect(screen(state)).not.toContain(text.waitingForTv)
+    const html = screen({ ...state, waiting: true })
+    expect(html).toContain(theme.pictures.waiting)
+    expect(html).toContain(text.waitingForTv)
+  })
+
+  it('names the saboteur at the result', () => {
+    const html = inPhase('result', 2)
+    expect(html).toContain(theme.pictures.phases.result)
+    expect(html).toContain(text.saboteurWins)
+    expect(html).toContain(text.theSaboteur.replace('{name}', text.readyNames[1] ?? ''))
   })
 })

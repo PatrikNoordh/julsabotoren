@@ -11,6 +11,7 @@ import type { Connect } from '../realtime/transport.ts'
 import { languageNames, type Texts } from '../themes/workshop/texts.ts'
 import { theme } from '../themes/workshop/theme.ts'
 import { useWakeLock } from '../wakeLock.ts'
+import { Game } from './Game.tsx'
 import { holdTvLock, type TvTab } from './tabLock.ts'
 
 const storageKey = 'julsabotoren.tv'
@@ -83,7 +84,9 @@ function Room({ connect, origin }: { connect: Connect; origin: string }) {
         exclude: (player, excluded) => host.current?.exclude(player, excluded),
         remove: (player) => host.current?.remove(player),
         setLanguage: (language) => host.current?.setLanguage(language),
+        playAgain: () => host.current?.playAgain(),
         newRoom: () => {
+          host.current?.moveOut()
           host.current?.stop()
           store.save('')
           setState(null)
@@ -99,6 +102,7 @@ export interface TvActions {
   exclude(player: number, excluded: boolean): void
   remove(player: number): void
   setLanguage(language: Language): void
+  playAgain(): void
   newRoom(): void
 }
 
@@ -112,21 +116,14 @@ export function TvScreen({ state, origin, actions }: Props) {
   const { view, online } = state
   const text = theme.texts[view.language]
   if (view.phase !== 'lobby') {
-    // The phases get their own screens later. Until then, a way back to a new lobby.
     return (
-      <div className="tv" lang={view.language}>
-        <h1>{text.gameStarted}</h1>
-        <ul className="seats">
-          {view.players.map((player) => (
-            <li key={player.id} data-testid="player">
-              <Face player={player} online={online} text={text} />
-            </li>
-          ))}
-        </ul>
-        <button type="button" className="quiet" onClick={actions.newRoom}>
-          {theme.pictures.newRoom} {text.newRoom}
-        </button>
-      </div>
+      <Game
+        view={view}
+        online={online}
+        text={text}
+        onPlayAgain={actions.playAgain}
+        onNewRoom={actions.newRoom}
+      />
     )
   }
 

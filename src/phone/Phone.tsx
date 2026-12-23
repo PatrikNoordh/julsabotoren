@@ -5,13 +5,14 @@ import type { Size } from '../game/game.ts'
 import type { PlayerView } from '../game/view.ts'
 import { nameOf } from '../names.ts'
 import { Notice } from '../Notice.tsx'
-import type { Choice } from '../realtime/messages.ts'
+import type { Action, Choice } from '../realtime/messages.ts'
 import { joinRoom, notJoined, type PlayerState } from '../realtime/player.ts'
 import { isRoomCode } from '../realtime/room.ts'
 import type { Connect } from '../realtime/transport.ts'
 import type { Texts } from '../themes/workshop/texts.ts'
 import { theme } from '../themes/workshop/theme.ts'
 import { useWakeLock } from '../wakeLock.ts'
+import { Game } from './Game.tsx'
 import { nameDraft } from './nameDraft.ts'
 import { loadSecret } from './secret.ts'
 
@@ -39,6 +40,7 @@ function Player({ connect, room }: { connect: Connect; room: string }) {
       state={state}
       onChoose={(choice) => session.current?.choose(choice)}
       onRejoin={() => session.current?.rejoin()}
+      onSend={(action) => session.current?.send(action)}
     />
   )
 }
@@ -47,10 +49,11 @@ interface Props {
   state: PlayerState
   onChoose(choice: Choice): void
   onRejoin(): void
+  onSend(action: Action): void
 }
 
-export function PlayerScreen({ state, onChoose, onRejoin }: Props) {
-  const { view, connected, refused } = state
+export function PlayerScreen({ state, onChoose, onRejoin, onSend }: Props) {
+  const { view, connected, refused, waiting, pending } = state
   if (refused) {
     const text = theme.texts[refused.language]
     return (
@@ -70,38 +73,37 @@ export function PlayerScreen({ state, onChoose, onRejoin }: Props) {
   const me = view.players.find((player) => player.id === view.id)
   if (!me) return null
   const text = theme.texts[view.language]
+  const sizeChoice = view.phase === 'lobby' || view.phase === 'role' || view.phase === 'meeting'
   return (
-    <div className="phone" data-size={view.size} lang={view.language}>
-      {!connected && (
+    <div className="phone" data-phase={view.phase} data-size={view.size} lang={view.language}>
+      {(!connected || waiting) && (
         <p className="lost" role="status">
-          {theme.pictures.connecting} {text.connecting}
+          <span aria-hidden="true">
+            {theme.pictures.waiting} {theme.pictures.scan}
+          </span>{' '}
+          {connected ? text.waitingForTv : text.connecting}
         </p>
       )}
       {view.phase === 'lobby' ? (
         <Lobby view={view} text={text} connected={connected} onChoose={onChoose} />
       ) : (
-        // The phases get their own screens later. Nothing here depends on the role.
-        <>
-          <Me view={view} text={text} />
-          <p>{text.gameStarted}</p>
-          <span className="picture" role="img" aria-label={text.lookAtTv}>
-            {theme.pictures.scan}
-          </span>
-          <p>{text.lookAtTv}</p>
-        </>
+        <Game view={view} text={text} pending={pending} onSend={onSend} />
       )}
-      <Sizes size={view.size} text={text} disabled={!connected} onChoose={onChoose} />
+      {/* Not while tapping or voting, where a stray thumb would hit it. */}
+      {sizeChoice && (
+        <Sizes size={view.size} text={text} disabled={!connected} onChoose={onChoose} />
+      )}
     </div>
   )
 }
 
-function Me({ view, text, children }: { view: PlayerView; text: Texts; children?: ReactNode }) {
+function Me({ view, text, children }: { view: PlayerView; text: Texts; children: ReactNode }) {
   const me = view.players.find((player) => player.id === view.id)
   if (!me) return null
   return (
     <div className="me">
       <Character character={me.character} label={text.characterNames[me.character] ?? ''} />
-      {children ?? <strong className="name">{nameOf(me, text)}</strong>}
+      {children}
     </div>
   )
 }

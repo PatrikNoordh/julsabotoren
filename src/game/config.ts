@@ -38,6 +38,12 @@ export const config = {
   askEveryMs: 10_000,
   /** The longest event id the TV takes. */
   maxIdLength: 32,
+  /** The role has to be held this long to count as looked at, so that a brush does not. */
+  lookMs: 600,
+  /** How many taps the placeholder task takes to open a present. */
+  presentTaps: { easy: 3, normal: 5, hard: 7 },
+  /** How long an opened present flies off before the next one. */
+  presentNextMs: 700,
   /** How often a phone asks to join until the TV answers. */
   joinRetryMs: 2000,
   /** While a name is typed, the phone sends it at most this often. */

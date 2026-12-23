@@ -1,11 +1,13 @@
 // Goes through the lobby with a TV and three phones, each in its own browser context, and saves
-// screenshots. Then fills the seats to see the screens for a full and a started game.
-// Uses the Chrome already on this computer. Vite reads .env.local by itself.
+// screenshots. Then fills the seats to see the screens for a full and a started game. Then plays
+// whole games with short phase times. Uses the Chrome already on this computer. Vite reads
+// .env.local by itself.
 
 import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
+import { config } from '../src/game/config.ts'
 import { theme } from '../src/themes/workshop/theme.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -13,6 +15,16 @@ const shots = fileURLToPath(new URL('../screenshots/', import.meta.url))
 const phoneSize = { width: 360, height: 740 }
 const tvSize = { width: 1920, height: 1080 }
 const problems = []
+
+/** Only for this run: src/game/config.ts keeps the real times. */
+const times = { role: 25_000, work: 35_000, meeting: 9_000, vote: 20_000, reveal: 7_000 }
+const shortTimes = {
+  name: 'short-times',
+  transform(code, id) {
+    if (!id.endsWith('/src/game/config.ts')) return null
+    return `${code}\nObject.assign(config.phaseMs, ${JSON.stringify(times)})\n`
+  },
+}
 
 async function open(browser, name, url, options) {
   const context = await browser.newContext(options)
@@ -214,7 +226,7 @@ async function play(browser, address) {
   check(await settles(tenth.page.getByText(text.full)), 'and the next one is told there is no room')
 
   await start.click()
-  check(await settles(tv.page.getByRole('heading', { name: text.gameStarted })), 'the game starts')
+  check(await settles(tv.page.locator('.game[data-phase="role"]')), 'the game starts')
   check(await settles(tenth.page.getByText(text.started)), 'a waiting phone is told it has started')
   check(
     (await tv.page.getByRole('button', { name: text.canBeSaboteur }).count()) +
@@ -224,43 +236,279 @@ async function play(browser, address) {
   )
   await fitsTv(tv, 'started')
   await snap([tv, first, tenth], '10-started')
+  return true
+}
 
-  await tv.page.close()
-  check(
-    await settles(other.page.getByRole('heading', { name: text.gameStarted })),
-    'the second tab takes over when the first one closes',
-  )
-  check(
-    await settles(other.page.getByRole('img', { name: text.online }), 7),
-    'and finds the phones',
-  )
-  await other.page.reload()
-  check(
-    await settles(other.page.getByRole('heading', { name: text.gameStarted })),
-    'the only TV tab, reloaded after the start, still has the game at once',
-  )
-  check(await settles(other.page.getByRole('img', { name: text.online }), 7), 'and its players')
-  await other.page.getByRole('button', { name: text.newRoom }).click()
-  check(await settles(other.page.getByTestId('room-code')), '"New room" opens a new lobby')
-  check(
-    (await other.page.getByTestId('room-code').innerText()) !== room &&
-      (await other.page.getByTestId('player').count()) === 0,
-    'with a new room code and nobody in it',
-  )
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-  for (const { name, page } of [first, tenth]) {
-    const width = await page.evaluate(() => document.documentElement.scrollWidth)
-    check(width <= phoneSize.width, `${name} fits in ${phoneSize.width} px`)
+async function reaches(devices, phase, timeout = 60_000) {
+  const found = await Promise.all(
+    devices.map(({ page }) =>
+      page
+        .locator(`[data-phase="${phase}"]`)
+        .waitFor({ timeout })
+        .then(() => true, () => false),
+    ),
+  )
+  return found.every(Boolean)
+}
+
+/** Every screen is as large as it should be: nothing to scroll to. */
+async function fits(tv, phones, what) {
+  await fitsTv(tv, what)
+  for (const { name, page } of phones) {
+    const size = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      height: document.documentElement.scrollHeight,
+    }))
+    check(
+      size.width <= phoneSize.width && size.height <= phoneSize.height,
+      `${what}: ${name} fits the screen (${size.width} x ${size.height})`,
+    )
   }
 }
 
+/** Holds the role button, as a finger does, and returns what was shown. */
+async function look({ page }, shot) {
+  const button = page.getByTestId('hold')
+  await button.hover()
+  await page.mouse.down()
+  const role = await page.locator('[data-role]').getAttribute('data-role')
+  await sleep(900)
+  if (shot) await page.screenshot({ path: `${shots}${shot}` })
+  await page.mouse.up()
+  return role
+}
+
+async function openPresent({ page }) {
+  const present = page.locator('[data-testid="present"]:enabled')
+  await present.waitFor()
+  for (let tap = 0; tap < config.presentTaps.normal; tap++) {
+    await page.getByTestId('present').click({ force: true })
+  }
+}
+
+const count = async ({ page }) => Number(await page.getByTestId('sleigh-count').innerText())
+const seconds = async ({ page }) => Number(await page.locator('.countdown .seconds').innerText())
+
+async function until(read, wanted, timeout = 15_000) {
+  const end = Date.now() + timeout
+  while (Date.now() < end) {
+    if ((await read()) === wanted) return true
+    await sleep(200)
+  }
+  return false
+}
+
+async function vote(phones, target) {
+  for (const [index, { page }] of phones.entries()) {
+    const id = index + 1
+    const choice = target === undefined || target === id ? 'skip' : target
+    await page.getByTestId(`vote-${choice}`).tap()
+  }
+}
+
+/** Two games: the elves vote out the saboteur, then the saboteur wins with a phone gone. */
+async function games(browser, address) {
+  const context = await browser.newContext({ viewport: tvSize })
+  const openTv = async () => {
+    const page = await context.newPage()
+    page.on('pageerror', (error) => problems.push(`tv: ${error.message}`))
+    await page.goto(address)
+    return { name: 'tv', page }
+  }
+  let tv = await openTv()
+  const room = await tv.page.getByTestId('room-code').innerText()
+  const phones = []
+  for (const n of [1, 2, 3]) {
+    const phone = await open(browser, `phone${n}`, `${address}spela?rum=${room}`, {
+      viewport: phoneSize,
+      isMobile: true,
+      hasTouch: true,
+    })
+    await phone.page.locator('[data-testid="size-medium"]:enabled').waitFor({ timeout: 20_000 })
+    phones.push(phone)
+  }
+  const [first, second, third] = phones
+  const everyone = () => [tv, ...phones]
+  await second.page.getByTestId('size-large').tap()
+  await third.page.getByRole('textbox', { name: text.yourName }).fill('Snöängel Åke')
+  await third.page.getByRole('textbox', { name: text.yourName }).press('Enter')
+  await tv.page.getByText('Snöängel Åke').waitFor()
+  check(
+    await settles(tv.page.getByRole('img', { name: text.online }), 3),
+    'the TV shows all three as connected',
+  )
+
+  // Round 1
+  await tv.page.locator('button.start').click()
+  check(await reaches(everyone(), 'role'), 'round 1: every screen shows the role phase')
+  await snap(everyone(), '11-role')
+  await fits(tv, phones, 'role')
+  const covered = await Promise.all(phones.map(({ page }) => page.getByTestId('hold').innerHTML()))
+  check(new Set(covered).size === 1, 'until held, the role button is the same on every phone')
+
+  const left = await seconds(tv)
+  check(left <= times.role / 1000, 'the short times of this run are in use')
+  await sleep(3000)
+  await tv.page.reload()
+  check(await reaches([tv], 'role'), 'a TV reloaded in the role phase is still in it')
+  check(
+    await until(async () => (await seconds(tv)) <= left - 2, true),
+    'and its timer goes on from where it was',
+  )
+  await first.page.reload()
+  check(await reaches([first], 'role'), 'a phone reloaded in the role phase comes back to it')
+
+  const roles = [await look(first, '12-held-phone1.png'), await look(second, '12-held-phone2.png')]
+  check(await settles(tv.page.locator('.players [role="img"]'), 2), 'the TV ticks who has looked')
+  check(
+    (await first.page.locator('[data-role]').count()) === 0,
+    'the role is hidden as soon as the button is let go',
+  )
+  await snap([tv, first], '13-two-looked')
+  roles.push(await look(third, '12-held-phone3.png'))
+  check(
+    roles.filter((role) => role === 'saboteur').length === 1,
+    'exactly one phone is the saboteur',
+  )
+  const saboteur = roles.indexOf('saboteur') + 1
+
+  check(await reaches(everyone(), 'work', 10_000), 'work starts as soon as everyone has looked')
+  await snap(everyone(), '14-work')
+  await fits(tv, phones, 'work')
+  for (const phone of phones) await openPresent(phone)
+  check(await until(() => count(tv), 3), 'three opened presents are in the sleigh')
+  await snap(everyone(), '15-presents')
+
+  await second.page.reload()
+  check(await reaches([second], 'work'), 'a phone reloaded at work comes back to it')
+  const before = await seconds(tv)
+  await tv.page.reload()
+  check(await reaches([tv], 'work'), 'a TV reloaded at work goes on')
+  check(await until(() => count(tv), 3), 'with the same sleigh')
+  check((await seconds(tv)) <= before, 'and no more time than it had')
+
+  // The TV is gone for a while.
+  await tv.page.close()
+  await openPresent(first)
+  check(
+    await settles(first.page.getByText(text.waitingForTv)),
+    'a phone says that it waits for the TV',
+  )
+  await snap([first], '16-waiting')
+  tv = await openTv()
+  check(await reaches([tv], 'work'), 'the TV is back in the same game')
+  check(await until(() => count(tv), 4), 'the present opened meanwhile arrives')
+  await sleep(5000)
+  check((await count(tv)) === 4, 'and only once')
+
+  check(await reaches(everyone(), 'meeting'), 'the meeting follows when the time is up')
+  check(
+    await settles(tv.page.getByText(text.roundPresents.replace('{n}', '4'))),
+    'the TV tells what happened in the round',
+  )
+  await snap(everyone(), '17-meeting')
+  await fits(tv, phones, 'meeting')
+  await third.page.reload()
+  check(await reaches([third], 'meeting'), 'a phone reloaded in the meeting comes back to it')
+  await tv.page.reload()
+  check(await reaches([tv], 'meeting'), 'and so does the TV')
+
+  check(await reaches(everyone(), 'vote'), 'then the vote')
+  await snap(everyone(), '18-vote')
+  await fits(tv, phones, 'vote')
+  await first.page.getByTestId('vote-skip').tap()
+  check(await settles(first.page.getByText(text.voteIn)), 'a phone shows that the vote is in')
+  await first.page.reload()
+  check(await settles(first.page.getByText(text.voteIn)), 'also after a reload')
+  await tv.page.reload()
+  check(await reaches([tv], 'vote'), 'a TV reloaded in the vote goes on')
+  await snap([tv, first], '19-voted')
+  await second.page.getByTestId('vote-skip').tap()
+  await third.page.getByTestId('vote-skip').tap()
+  check(await reaches(everyone(), 'reveal', 8_000), 'the vote ends when everyone has voted')
+  await sleep(2500)
+  await snap(everyone(), '20-reveal-nobody')
+  await fits(tv, phones, 'reveal')
+  await second.page.reload()
+  check(await reaches([second], 'reveal'), 'a phone reloaded at the reveal comes back to it')
+
+  // Round 2: the same roles, and the saboteur is voted out.
+  check(await reaches(everyone(), 'role'), 'round 2 follows')
+  const again = []
+  for (const phone of phones) again.push(await look(phone))
+  check(again.join() === roles.join(), 'every phone has the same role as before, after reloads')
+  check(await reaches(everyone(), 'vote'), 'round 2 reaches the vote')
+  await vote(phones, saboteur)
+  check(await reaches(everyone(), 'reveal', 8_000), 'and the reveal')
+  await tv.page.reload()
+  check(await reaches([tv], 'reveal'), 'a TV reloaded at the reveal goes on')
+  await sleep(2500)
+  await snap(everyone(), '21-reveal-saboteur')
+  await fits(tv, phones, 'reveal with a name')
+  check(await reaches(everyone(), 'result'), 'the game ends when the saboteur is voted out')
+  check(await settles(tv.page.getByText(text.elvesWin)), 'and the elves have won')
+  await sleep(2500)
+  await snap(everyone(), '22-result-elves')
+  await fits(tv, phones, 'result')
+  await tv.page.reload()
+  check(await reaches([tv], 'result'), 'a TV reloaded at the result keeps it')
+  await first.page.reload()
+  check(await reaches([first], 'result'), 'and so does a phone')
+
+  // Game 2: phone 3 is gone for good, nobody opens a present, and everyone skips.
+  await tv.page.getByTestId('play-again').click()
+  check(await settles(tv.page.getByTestId('player'), 3), '"Play again" keeps the players')
+  await snap([tv, first], '23-lobby-again')
+  await tv.page.locator('button.start').click()
+  check(await reaches([tv, first, second], 'role'), 'the second game starts')
+  await third.page.close()
+  const left2 = [first, second]
+  for (let round = 1; round <= config.rounds; round++) {
+    check(await reaches([tv, ...left2], 'role'), `game 2, round ${round}: role`)
+    for (const phone of left2) await look(phone)
+    check(await reaches([tv, ...left2], 'vote', 80_000), `round ${round}: the timers go on to the vote`)
+    if (round === 1) await snap([tv], '24-one-away')
+    await vote(left2)
+    check(await reaches([tv, ...left2], 'reveal', 40_000), `round ${round}: and to the reveal`)
+  }
+  check(await reaches([tv, ...left2], 'result'), 'a player gone for good does not stop the game')
+  check(await settles(tv.page.getByText(text.saboteurWins)), 'and the saboteur has won')
+  await sleep(2500)
+  await snap([tv, ...left2], '25-result-saboteur')
+  await fits(tv, left2, 'result, saboteur')
+
+  await tv.page.getByRole('button', { name: text.newRoom }).click()
+  check(await settles(tv.page.getByTestId('room-code')), '"New room" opens a new lobby')
+  check(
+    (await tv.page.getByTestId('room-code').innerText()) !== room &&
+      (await tv.page.getByTestId('player').count()) === 0,
+    'with a new room code and nobody in it',
+  )
+  for (const { name, page } of left2) {
+    check(await settles(page.getByText(text.moved)), `${name} is told to scan again`)
+  }
+  await snap(left2, '26-moved')
+  await context.close()
+}
+
 await mkdir(shots, { recursive: true })
-const server = await createServer({ root, logLevel: 'error', server: { port: 5199 } })
+const server = await createServer({
+  root,
+  logLevel: 'error',
+  server: { port: 5199 },
+  plugins: [shortTimes],
+})
 let browser
 try {
   await server.listen()
   browser = await chromium.launch({ channel: 'chrome' })
-  await play(browser, server.resolvedUrls.local[0])
+  const address = server.resolvedUrls.local[0]
+  if (await play(browser, address)) {
+    for (const context of browser.contexts()) await context.close()
+    await games(browser, address)
+  }
   check(problems.length === 0, `no errors on any screen${problems.length ? `: ${problems.join('; ')}` : ''}`)
 } finally {
   await browser?.close()
