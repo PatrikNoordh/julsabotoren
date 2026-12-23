@@ -22,6 +22,30 @@ export const config = {
     task: 1,
     correctVote: 5,
   },
+  /** One phone's tasks count at most this often, after a burst of the size below. */
+  taskEveryMs: 1000,
+  /** So that tasks finished while the TV was away count when it is back. */
+  taskBurst: 5,
+  /** The TV sends one phone at most one view in this time, and gathers what changes in between. */
+  viewEveryMs: 300,
+  /** A phone sends an event or a choice again this often until a view confirms it. */
+  resendMs: 2000,
+  /** At most this many at a time, so that a long wait does not end in a flood. */
+  resendBatch: 5,
+  /** With no answer for this long, the phone shows that it is waiting for the TV. */
+  waitingAfterMs: 2000,
+  /** How often a phone asks for its view, in case one was lost or the TV is away. */
+  askEveryMs: 10_000,
+  /** Unanswered on its own channel this long, a phone asks on the inbox, as when joining. */
+  inboxAfterMs: 20_000,
+  /** The longest event id the TV takes. */
+  maxIdLength: 32,
+  /** The role has to be held this long to count as looked at, so that a brush does not. */
+  lookMs: 600,
+  /** How many taps the placeholder task takes to open a present. */
+  presentTaps: { easy: 3, normal: 5, hard: 7 },
+  /** How long an opened present flies off before the next one. */
+  presentNextMs: 700,
   /** How often a phone asks to join until the TV answers. */
   joinRetryMs: 2000,
   /** While a name is typed, the phone sends it at most this often. */

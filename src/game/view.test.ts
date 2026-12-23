@@ -203,13 +203,13 @@ describe('the TV shows', () => {
 
     const full = playing(2)
     full.to('work')
-    for (let task = 0; task < full.state.target; task++) full.act(1, { type: 'task' })
+    full.tasks(1, full.state.target)
     full.to('result')
     expect(tvView(full.state, full.now).result?.winner).toBe('elves')
 
     const short = playing(2)
     short.to('work')
-    for (let task = 1; task < short.state.target; task++) short.act(1, { type: 'task' })
+    short.tasks(1, short.state.target - 1)
     short.to('result')
     expect(tvView(short.state, short.now).result?.winner).toBe('saboteur')
   })

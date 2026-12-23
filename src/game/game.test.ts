@@ -14,7 +14,7 @@ function voteAll(game: Table, target: number | 'skip') {
 }
 
 function fillSleigh(game: Table) {
-  for (let task = 0; task < game.state.target; task++) game.act(1, { type: 'task' })
+  game.tasks(1, game.state.target)
 }
 
 describe('phases', () => {
@@ -431,5 +431,39 @@ describe('the lobby', () => {
     game.send({ type: 'playAgain' })
     expect(game.state.language).toBe('en')
     expect(player(game, 2)).toMatchObject({ name: 'Nisse', character: 6, size: 'large' })
+  })
+})
+
+describe('how fast one phone can finish tasks', () => {
+  function working() {
+    const game = table(3)
+    game.send({ type: 'start' })
+    game.to('work')
+    return game
+  }
+
+  it('counts a short burst, as after a lost connection, and then one per pause', () => {
+    const game = working()
+    for (let n = 0; n < config.taskBurst + 20; n++) game.act(1, { type: 'task' })
+    expect(game.state.sleigh).toBe(config.taskBurst)
+    game.now += config.taskEveryMs - 1
+    game.act(1, { type: 'task' })
+    expect(game.state.sleigh).toBe(config.taskBurst)
+    game.now += 1
+    game.act(1, { type: 'task' })
+    expect(game.state.sleigh).toBe(config.taskBurst + 1)
+  })
+
+  it('counts each player on their own, and can count the same event later', () => {
+    const game = working()
+    for (let n = 0; n < config.taskBurst; n++) game.act(1, { type: 'task' })
+    game.act(2, { type: 'task' })
+    expect(game.state.sleigh).toBe(config.taskBurst + 1)
+    const { game: number, round } = game.state
+    const event = { type: 'task' as const, player: 1, id: 'held-back', game: number, round }
+    const limited = game.state
+    expect(game.send(event)).toBe(limited)
+    game.now += config.taskEveryMs
+    expect(game.send(event).sleigh).toBe(config.taskBurst + 2)
   })
 })

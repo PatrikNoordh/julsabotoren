@@ -29,5 +29,5 @@ npm run lint
 npx tsc -b
 npm test
 npm run build
-npm run play   # the lobby with a TV and phones in Google Chrome, screenshots in screenshots/
+npm run play   # the lobby and two whole games in Google Chrome, screenshots in screenshots/ (about 10 minutes)
 ```

@@ -204,10 +204,6 @@ button:disabled {
   font-size: 3.5rem;
 }
 
-.lost {
-  font-weight: bold;
-}
-
 .again {
   display: flex;
   flex-direction: column;
@@ -383,4 +379,500 @@ button:disabled {
 
 .tv .languages button[aria-pressed='true'] {
   background: var(--action);
+}
+
+/* A game, on both screens. */
+
+.rounds {
+  display: flex;
+  justify-content: center;
+  gap: 0.4em;
+}
+
+.rounds span {
+  width: 0.8em;
+  height: 0.8em;
+  border: 0.15em solid var(--text);
+  border-radius: 50%;
+}
+
+.rounds span.on {
+  background: var(--text);
+}
+
+.countdown {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+}
+
+.countdown .bar {
+  flex: 1;
+  height: 0.8em;
+  overflow: hidden;
+  border-radius: 1em;
+  background: var(--card);
+}
+
+.countdown .bar span {
+  display: block;
+  height: 100%;
+  background: var(--text);
+  transition: width 0.2s linear;
+}
+
+.countdown .seconds {
+  min-width: 2.2em;
+  font-variant-numeric: tabular-nums;
+}
+
+.outcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.suspects {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.suspects .character,
+.suspects .role-picture {
+  width: 6rem;
+  height: 6rem;
+}
+
+.suspects .picture {
+  font-size: 4rem;
+}
+
+.role-picture {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.winner {
+  font-size: 1.5em;
+  font-weight: bold;
+}
+
+/* The reveal: the character spins in, then the verdict. */
+
+.suspect {
+  animation: spin-in 1.5s ease-out both;
+}
+
+.verdict {
+  animation: pop 0.6s ease-out 1.6s both;
+}
+
+@keyframes spin-in {
+  from {
+    transform: rotate(-900deg) scale(0.1);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(2.5);
+  }
+}
+
+.talking {
+  animation: bob 1.2s ease-in-out infinite;
+}
+
+@keyframes bob {
+  50% {
+    transform: translateY(-0.5rem) scale(1.08);
+  }
+}
+
+/* The phone during a game. */
+
+.phone header {
+  width: 100%;
+  max-width: 26rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.phone h1 {
+  margin: 0;
+  font-size: 1.4em;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.who .character {
+  width: 2.5em;
+}
+
+/* Over the top of the page, so that nothing under a thumb moves when it comes and goes. */
+.lost {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1;
+  padding: 0.6rem;
+  background: var(--ink);
+  font-weight: bold;
+}
+
+.hold {
+  width: min(100%, 18rem);
+  height: min(22rem, 44dvh);
+  padding: 0.75rem;
+  touch-action: none;
+}
+
+.hold:active:enabled {
+  transform: none;
+}
+
+.covered,
+.shown {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.press {
+  font-size: 4rem;
+  animation: press 1.6s ease-in-out infinite;
+}
+
+@keyframes press {
+  30%,
+  75% {
+    transform: translateY(-1.2rem) scale(0.8);
+  }
+}
+
+.done-mark {
+  min-height: 1.5em;
+}
+
+.work {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.present {
+  position: relative;
+  width: min(100%, 18rem);
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+}
+
+.present .box {
+  display: block;
+  font-size: 9rem;
+  line-height: 1.1;
+}
+
+.present.small .box {
+  font-size: 7rem;
+}
+
+.present.large .box {
+  font-size: 11rem;
+}
+
+.present .shake {
+  animation: shake 0.2s;
+}
+
+.present .finger {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 2rem;
+  font-size: 3.5rem;
+  animation: press 0.8s ease-in-out infinite;
+}
+
+.present.open .box {
+  animation: fly 0.7s ease-in forwards;
+}
+
+.present.open .finger {
+  visibility: hidden;
+}
+
+@keyframes fly {
+  30% {
+    transform: scale(1.25);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-12rem) scale(0.2);
+  }
+}
+
+.taps {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.tap {
+  width: 1rem;
+  height: 1rem;
+  border: 0.15rem solid var(--text);
+  border-radius: 50%;
+}
+
+.tap.on {
+  background: var(--text);
+}
+
+.votes {
+  width: 100%;
+  max-width: 26rem;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.votes button {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem;
+  /* Capped, so that a ready-made name stays on one line at the large size too. */
+  font-size: min(0.75em, 1rem);
+}
+
+.votes .character {
+  width: min(100%, 11dvh);
+}
+
+/* A long name gets two lines: the picture says who it is. */
+.votes .name {
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.15;
+}
+
+.votes .skip span {
+  font-size: 3em;
+  line-height: 1.2;
+}
+
+/* Short phones, such as a small iPhone with the browser's bars showing: everything a player
+   can press stays on the screen, also at the large size. */
+
+@media (max-height: 700px) {
+  .phone {
+    gap: 0.5rem;
+    padding: 0.5rem;
+  }
+
+  .phone header {
+    gap: 0.2rem;
+  }
+
+  .who .character {
+    width: 1.8em;
+  }
+
+  .me .character {
+    width: 3.5em;
+  }
+
+  .phone .characters {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .sizes button {
+    min-height: 3.5rem;
+  }
+
+  .hold {
+    height: min(22rem, 40dvh);
+  }
+
+  .hold .picture {
+    font-size: 4rem;
+  }
+
+  .press {
+    font-size: 3rem;
+  }
+}
+
+/* The TV during a game. */
+
+.tv.game {
+  justify-content: space-between;
+  height: 100dvh;
+  padding: 3vh 4vw;
+}
+
+.game header {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5vh;
+}
+
+.game .countdown {
+  width: 60%;
+  font-size: 1.4em;
+}
+
+.game main {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2vh;
+  font-size: 1.5em;
+}
+
+.game .picture {
+  font-size: 14vh;
+  line-height: 1.2;
+}
+
+.game .big {
+  font-size: 1.6em;
+}
+
+.game .made {
+  max-width: 80%;
+  max-height: 16vh;
+  overflow: hidden;
+  font-size: 1.2em;
+}
+
+.game .outcome {
+  gap: 1.5vh;
+}
+
+.game .outcome p.verdict {
+  font-size: 1.6em;
+}
+
+.game .suspects .character,
+.game .suspects .role-picture {
+  width: 18vh;
+  height: 18vh;
+}
+
+.game[data-phase='result'] .suspects .character,
+.game[data-phase='result'] .suspects .role-picture {
+  width: 13vh;
+  height: 13vh;
+}
+
+.game[data-phase='result'] .picture {
+  font-size: 9vh;
+}
+
+.sleigh {
+  width: 80%;
+  display: flex;
+  align-items: center;
+  gap: 2vw;
+}
+
+.sleigh .track {
+  position: relative;
+  flex: 1;
+  height: 5vh;
+  margin-right: 5vh;
+  border: 0.3vh solid var(--text);
+  border-radius: 5vh;
+  background: var(--card);
+}
+
+.sleigh .load {
+  display: block;
+  height: 100%;
+  border-radius: 5vh;
+  background: var(--action);
+  transition: width 0.6s;
+}
+
+.sleigh .ride {
+  position: absolute;
+  top: 50%;
+  transform: translate(-30%, -60%);
+  font-size: 9vh;
+  line-height: 1;
+  transition: left 0.6s;
+}
+
+.sleigh .amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.players {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  gap: 1vw;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.players li {
+  flex: 1;
+  max-width: 11vw;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5vh;
+  padding: 1vh;
+  border-radius: 1rem;
+  background: var(--card);
+}
+
+.players .character {
+  width: min(6vw, 10vh);
+}
+
+.players .status {
+  min-height: 1.4em;
+}
+
+.next {
+  display: flex;
+  align-items: center;
+  gap: 2vw;
 }

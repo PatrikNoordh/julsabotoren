@@ -4,7 +4,7 @@ import { config } from '../game/config.ts'
 import { apply, canStart, newGame, type GameEvent, type Language } from '../game/game.ts'
 import { playerView, tvView, type TvView } from '../game/view.ts'
 import { loadHost, saveHost } from './hostSave.ts'
-import { parseChoice, parseJoin, type Refused } from './messages.ts'
+import { parseChoice, parseEvent, parseId, parseJoin, type Refused } from './messages.ts'
 import { inboxTopic, newRoomCode, playerTopic } from './room.ts'
 import type { Channel, Transport } from './transport.ts'
 
@@ -28,6 +28,15 @@ interface Link {
   channel: Channel | null
   subscribed: boolean
   online: boolean
+  /** The last view sent, without the time left. */
+  sent: string
+  sentAt: number
+  /** Set while the next view waits its turn. */
+  timer?: ReturnType<typeof setTimeout>
+  /** The next view goes out also when nothing changed: the phone asked, or sent something. */
+  answer: boolean
+  /** Ids of the choices received lately, so that the view can confirm them. */
+  heard: string[]
 }
 
 /** How often a running timer is checked and saved. */
@@ -45,6 +54,8 @@ export function hostRoom(
   const links = new Map<string, Link>()
   /** Kept by secret, so that a removed player who joins again is still protected. */
   const marked = new Set(saved?.marked)
+  /** Phones without a seat, so that they too hear of a new room. */
+  const turnedAway = new Set<string>()
   let ready = false
   let closed = false
 
@@ -63,10 +74,30 @@ export function hostRoom(
     onChange({ ready, room, view: tvView(state, Date.now()), online, canStart: canStart(state) })
   }
 
-  function sendView(link: Link) {
-    if (!link.subscribed || link.id === null) return
+  function deliver(link: Link) {
+    link.timer = undefined
+    if (closed || !link.subscribed || link.id === null) return
     const view = playerView(state, link.id, Date.now())
-    if (view) link.channel?.send('view', view)
+    if (!view) return
+    const next = { ...view, seen: [...view.seen, ...link.heard] }
+    const sent = JSON.stringify({ ...next, timeLeftMs: null })
+    if (!link.answer && sent === link.sent) return
+    link.channel?.send('view', next)
+    Object.assign(link, { sent, sentAt: Date.now(), answer: false })
+  }
+
+  /** Quick changes are gathered, so that eight phones stay far below the service's limit. */
+  function sendView(link: Link) {
+    if (link.timer !== undefined) return
+    const wait = link.sentAt + config.viewEveryMs - Date.now()
+    if (wait > 0) link.timer = setTimeout(() => deliver(link), wait)
+    else deliver(link)
+  }
+
+  /** For a phone that asked, or sent something: it gets a view even when nothing changed. */
+  function answer(link: Link) {
+    link.answer = true
+    sendView(link)
   }
 
   /** Saves, then tells the phones, then the screen. False when the events changed nothing. */
@@ -82,22 +113,40 @@ export function hostRoom(
   }
 
   function openLink(secret: string, id: number | null): Link {
-    const link: Link = { id, channel: null, subscribed: false, online: false }
+    const link: Link = {
+      id,
+      channel: null,
+      subscribed: false,
+      online: false,
+      sent: '',
+      sentAt: 0,
+      answer: false,
+      heard: [],
+    }
     links.set(secret, link)
     link.channel = transport.open(playerTopic(room, secret), {
       onStatus(subscribed) {
         link.subscribed = subscribed
-        sendView(link)
+        if (subscribed) answer(link)
       },
       onPresence(present) {
         link.online = present
         changed()
       },
       onMessage(event, payload) {
-        const choice = parseChoice(event, payload)
-        if (!choice || link.id === null) return
-        // A refused choice, such as a taken character, is answered with how things are.
-        if (!act({ ...choice, player: link.id })) sendView(link)
+        // The same as joining, without the secret going past the inbox.
+        if (event === 'ask') return join(secret)
+        if (link.id === null) return
+        const sent = parseEvent(event, payload)
+        const choice = sent ? null : parseChoice(event, payload)
+        if (choice) {
+          const id = parseId(payload)
+          // Heard before the rules act, so that the view that answers it says so.
+          if (id !== null) link.heard = [...link.heard, id].slice(-config.resendBatch)
+        }
+        const change = sent ?? choice
+        // What changes nothing, such as a taken character, is answered with how things are.
+        if (change && !act({ ...change, player: link.id })) answer(link)
       },
     })
     return link
@@ -112,12 +161,14 @@ export function hostRoom(
 
   function join(secret: string) {
     let link = links.get(secret)
-    if (link && link.id !== null) return sendView(link)
+    if (link && link.id !== null) return answer(link)
     const id = freeId()
     if (state.phase === 'lobby' && id !== null) {
       // The seat is taken before the rules act, so that the save has it.
       if (link) link.id = id
       else link = openLink(secret, id)
+      // Its phone has asked, so it gets the view even if it is the same as one before.
+      link.answer = true
       const events: GameEvent[] = [{ type: 'join', player: id }]
       if (marked.delete(secret)) events.push({ type: 'exclude', player: id, excluded: true })
       act(...events)
@@ -127,8 +178,9 @@ export function hostRoom(
       reason: state.phase === 'lobby' ? 'full' : 'started',
       language: state.language,
     }
-    if (link) link.channel?.send('refused', refused)
-    else transport.post(playerTopic(room, secret), 'refused', refused)
+    if (link) return link.channel?.send('refused', refused)
+    turnedAway.add(secret)
+    transport.post(playerTopic(room, secret), 'refused', refused)
   }
 
   for (const [secret, id] of saved?.seats ?? []) openLink(secret, id)
@@ -152,6 +204,7 @@ export function hostRoom(
 
   return {
     start: () => void act({ type: 'start' }),
+    playAgain: () => void act({ type: 'playAgain' }),
     exclude: (player: number, excluded: boolean) =>
       void act({ type: 'exclude', player, excluded }),
     setLanguage: (language: Language) => void act({ type: 'language', language }),
@@ -168,6 +221,16 @@ export function hostRoom(
       } else {
         link.id = player
         marked.delete(secret)
+      }
+    },
+    /** Before a new room is opened: the phones here are told to scan again. */
+    moveOut() {
+      const refused: Refused = { reason: 'moved', language: state.language }
+      for (const link of links.values()) {
+        if (link.subscribed) link.channel?.send('refused', refused)
+      }
+      for (const secret of turnedAway) {
+        if (!links.has(secret)) transport.post(playerTopic(room, secret), 'refused', refused)
       }
     },
     /** For when the page is hidden or closed. */

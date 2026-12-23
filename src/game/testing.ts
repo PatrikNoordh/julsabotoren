@@ -11,6 +11,8 @@ export interface Table {
   send(event: GameEvent, random?: number): GameState
   /** A phone event with a fresh id, in the current game and round. */
   act(player: number, action: Action): GameState
+  /** Many tasks at once, past the limit on how fast one phone can finish them. */
+  tasks(player: number, count: number): GameState
   /** Lets the current phase's timer run out. */
   timeUp(): GameState
   /** Times out phases until this one. */
@@ -30,6 +32,14 @@ export function table(players = 4): Table {
       const { game, round } = self.state
       const event: PhoneEvent = { ...action, player, id: `event-${++next}`, game, round }
       return self.send(event)
+    },
+    tasks(player, count) {
+      for (let task = 0; task < count; task++) {
+        const players = self.state.players.map((p) => ({ ...p, taskAt: 0 }))
+        self.state = { ...self.state, players }
+        self.act(player, { type: 'task' })
+      }
+      return self.state
     },
     timeUp() {
       self.now = self.state.endsAt ?? self.now

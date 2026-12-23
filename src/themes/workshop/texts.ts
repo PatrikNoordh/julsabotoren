@@ -1,4 +1,5 @@
-import type { Language, Size } from '../../game/game.ts'
+import type { Language, Phase, Size } from '../../game/game.ts'
+import type { Role } from '../../game/view.ts'
 
 export interface Texts {
   title: string
@@ -26,9 +27,31 @@ export interface Texts {
   full: string
   started: string
   removed: string
+  moved: string
   joinAgain: string
-  gameStarted: string
   lookAtTv: string
+  phases: Record<Exclude<Phase, 'lobby'>, string>
+  round: string
+  timeLeft: string
+  holdToLook: string
+  lookAtPhone: string
+  roles: Record<Role, string>
+  tapPresent: string
+  talk: string
+  sleigh: string
+  roundPresents: string
+  skip: string
+  voteIn: string
+  sending: string
+  done: string
+  waitingForTv: string
+  nobody: string
+  wasSaboteur: string
+  wasElf: string
+  elvesWin: string
+  saboteurWins: string
+  theSaboteur: string
+  playAgain: string
   newRoom: string
   /** One per public id: the name of a player who has not written one. */
   readyNames: string[]
@@ -66,9 +89,38 @@ export const texts: Record<Language, Texts> = {
     full: 'Det finns ingen plats',
     started: 'Spelet har redan börjat',
     removed: 'Du är inte med längre',
+    moved: 'Nytt rum: skanna koden på TV:n igen',
     joinAgain: 'Gå med igen',
-    gameStarted: 'Spelet har börjat',
     lookAtTv: 'Titta på TV:n',
+    phases: {
+      role: 'Vem är du?',
+      work: 'Fyll släden!',
+      meeting: 'Prata ihop er!',
+      vote: 'Rösta!',
+      reveal: 'Nu får vi se …',
+      result: 'Slut!',
+    },
+    round: 'Runda {n}',
+    timeLeft: 'Tid kvar',
+    holdToLook: 'Håll för att titta',
+    lookAtPhone: 'Titta i smyg på din telefon',
+    roles: { elf: 'Snäll tomtenisse', saboteur: 'Busig tomtenisse' },
+    tapPresent: 'Tryck på paketet',
+    talk: 'Vem har varit busig?',
+    sleigh: 'Släden',
+    roundPresents: 'Paket den här rundan: {n}',
+    skip: 'Hoppa över',
+    voteIn: 'Din röst är inne',
+    sending: 'Skickar …',
+    done: 'Klar',
+    waitingForTv: 'Väntar på TV:n …',
+    nobody: 'Ingen pekades ut',
+    wasSaboteur: '{name} var sabotören!',
+    wasElf: '{name} var en snäll tomtenisse',
+    elvesWin: 'Tomtenissarna vann!',
+    saboteurWins: 'Sabotören vann!',
+    theSaboteur: 'Sabotören var {name}',
+    playAgain: 'Spela igen',
     newRoom: 'Nytt rum',
     readyNames: [
       'Pepparkaka',
@@ -117,9 +169,38 @@ export const texts: Record<Language, Texts> = {
     full: 'There is no room',
     started: 'The game has already started',
     removed: 'You are no longer in',
+    moved: 'New room: scan the code on the TV again',
     joinAgain: 'Join again',
-    gameStarted: 'The game has started',
     lookAtTv: 'Look at the TV',
+    phases: {
+      role: 'Who are you?',
+      work: 'Fill the sleigh!',
+      meeting: 'Talk it over!',
+      vote: 'Vote!',
+      reveal: 'Let us see …',
+      result: 'The end!',
+    },
+    round: 'Round {n}',
+    timeLeft: 'Time left',
+    holdToLook: 'Hold to look',
+    lookAtPhone: 'Take a secret look at your phone',
+    roles: { elf: 'Nice elf', saboteur: 'Mischievous elf' },
+    tapPresent: 'Tap the present',
+    talk: 'Who has been up to mischief?',
+    sleigh: 'The sleigh',
+    roundPresents: 'Presents this round: {n}',
+    skip: 'Skip',
+    voteIn: 'Your vote is in',
+    sending: 'Sending …',
+    done: 'Done',
+    waitingForTv: 'Waiting for the TV …',
+    nobody: 'Nobody was pointed out',
+    wasSaboteur: '{name} was the saboteur!',
+    wasElf: '{name} was a nice elf',
+    elvesWin: 'The elves won!',
+    saboteurWins: 'The saboteur won!',
+    theSaboteur: 'The saboteur was {name}',
+    playAgain: 'Play again',
     newRoom: 'New room',
     readyNames: [
       'Gingerbread',

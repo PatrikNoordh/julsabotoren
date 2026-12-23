@@ -43,6 +43,10 @@ export function fakeNetwork() {
     topics(owner: Transport) {
       return [...channels].filter((c) => c.owner === owner).map((c) => c.topic)
     },
+    /** What is on its way is lost. */
+    drop() {
+      queue.length = 0
+    },
     flush() {
       while (queue.length > 0) queue.shift()?.()
     },

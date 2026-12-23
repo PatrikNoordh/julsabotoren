@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { table } from '../game/testing.ts'
+import { picking, table } from '../game/testing.ts'
 import { config } from '../game/config.ts'
 import { canStart } from '../game/game.ts'
 import { tvView } from '../game/view.ts'
@@ -13,6 +13,7 @@ const actions = {
   remove: () => {},
   setLanguage: () => {},
   newRoom: () => {},
+  playAgain: () => {},
 }
 
 function screen(game: ReturnType<typeof table>, online = [1, 2]) {
@@ -63,6 +64,73 @@ describe('TvScreen', () => {
     } finally {
       config.minPlayers = was
     }
+  })
+
+  it('shows each phase of a game, the same whoever is the saboteur', () => {
+    const as = (saboteur: number, phase: 'role' | 'work' | 'meeting' | 'vote' | 'reveal') => {
+      const game = table(3)
+      game.send({ type: 'start' }, picking(saboteur, 3))
+      game.to(phase)
+      return screen(game)
+    }
+    for (const phase of ['role', 'work', 'meeting', 'vote', 'reveal'] as const) {
+      expect(as(1, phase)).toContain(theme.pictures.phases[phase])
+      expect(as(1, phase)).toContain('data-testid="sleigh"')
+      expect(as(1, phase)).toBe(as(2, phase))
+    }
+  })
+
+  it('shows what happened in the round at the meeting, and who has voted', () => {
+    const game = table(3)
+    game.send({ type: 'start' })
+    game.to('work')
+    game.tasks(1, 4)
+    game.to('meeting')
+    expect(screen(game)).toContain(text.roundPresents.replace('{n}', '4'))
+    game.to('vote')
+    expect(screen(game)).not.toContain(theme.pictures.voteIn)
+    game.act(2, { type: 'vote', target: 'skip' })
+    expect(screen(game).split(theme.pictures.voteIn)).toHaveLength(2)
+  })
+
+  it('reveals who was pointed out, and at the end offers to play again', () => {
+    const game = table(3)
+    game.send({ type: 'start' }, picking(2, 3))
+    game.to('vote')
+    game.act(1, { type: 'vote', target: 2 })
+    game.act(3, { type: 'vote', target: 2 })
+    game.to('reveal')
+    const name = text.readyNames[1] ?? ''
+    expect(screen(game)).toContain(text.wasSaboteur.replace('{name}', name))
+    expect(screen(game)).not.toContain('data-testid="play-again"')
+    game.to('result')
+    expect(screen(game)).toContain(text.elvesWin)
+    expect(screen(game)).toContain('data-testid="play-again"')
+    expect(screen(game)).toContain(text.newRoom)
+  })
+
+  it('shows who is away during a game, and nobody in particular at the reveal', () => {
+    const game = table(3)
+    game.send({ type: 'start' })
+    expect(screen(game, [1, 2])).toContain(theme.pictures.offline)
+    expect(screen(game, [1, 2, 3])).not.toContain(theme.pictures.offline)
+    game.to('reveal')
+    expect(screen(game)).not.toContain('data-testid="player"')
+  })
+
+  it('shows the picture that fits the verdict', () => {
+    const label = (role: 'elf' | 'saboteur') => `aria-label="${text.roles[role]}"`
+    const game = table(3)
+    game.send({ type: 'start' }, picking(2, 3))
+    game.to('vote')
+    game.act(1, { type: 'vote', target: 3 })
+    game.act(2, { type: 'vote', target: 3 })
+    game.to('reveal')
+    expect(screen(game)).toContain(label('elf'))
+    expect(screen(game)).not.toContain(label('saboteur'))
+    game.to('result')
+    expect(screen(game)).toContain(text.saboteurWins)
+    expect(screen(game)).not.toContain(label('elf'))
   })
 
   it('shows the excluded marking in the lobby only', () => {
