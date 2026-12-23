@@ -788,6 +788,31 @@ button:disabled {
   }
 }
 
+/* Shorter still, such as an iPhone SE in Safari: the present and the meeting's pictures give
+   way, so that the whole snow globe under the present is on the screen. */
+
+@media (max-height: 620px) {
+  .phone .present {
+    width: min(100%, 18rem, 38dvh);
+  }
+
+  .phone .present .box {
+    font-size: min(9rem, 20dvh);
+  }
+
+  .phone .present.small .box {
+    font-size: min(7rem, 18dvh);
+  }
+
+  .phone .present.large .box {
+    font-size: min(11rem, 22dvh);
+  }
+
+  .phone .outcome .picture {
+    font-size: 4rem;
+  }
+}
+
 /* The TV during a game. */
 
 .tv.game {
