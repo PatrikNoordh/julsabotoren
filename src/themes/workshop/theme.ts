@@ -41,7 +41,11 @@ export const theme = {
     waiting: '⏳',
     elvesWin: '🎉',
     playAgain: '🔁',
+    sabotage: '💥',
+    up: '⬆️',
+    down: '⬇️',
   },
+  globeColors: { glass: '#4a90c2', snow: '#fff8ef', tree: '#2f7d3a', base: '#c0392b' },
   /** The two role pictures use the same colors, so that their glow tells nothing. */
   roleColors: {
     card: '#2f7d3a',

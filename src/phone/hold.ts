@@ -30,6 +30,25 @@ export function holdToLook(
   }
 }
 
+/**
+ * A button that appears under a finger already on the screen is clicked when the finger lifts.
+ * So a press counts only if it began on that same button.
+ */
+export function pressGuard<T>() {
+  let began: T | null = null
+  return {
+    press(on: T) {
+      began = on
+    },
+    /** `detail` is the click's: 0 from a keyboard, which presses and lifts on one button. */
+    take(on: T, detail: number): boolean {
+      const counts = detail === 0 || began === on
+      began = null
+      return counts
+    },
+  }
+}
+
 interface Source {
   addEventListener(type: string, listener: () => void): void
   removeEventListener(type: string, listener: () => void): void

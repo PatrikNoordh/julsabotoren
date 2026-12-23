@@ -37,6 +37,10 @@ export interface Texts {
   lookAtPhone: string
   roles: Record<Role, string>
   tapPresent: string
+  globe: string
+  /** What the picture in a held role says: what that role does with the sleigh. */
+  roleHints: Record<Role, string>
+  roundSabotages: string
   talk: string
   sleigh: string
   roundPresents: string
@@ -106,6 +110,9 @@ export const texts: Record<Language, Texts> = {
     lookAtPhone: 'Titta i smyg på din telefon',
     roles: { elf: 'Snäll tomtenisse', saboteur: 'Busig tomtenisse' },
     tapPresent: 'Tryck på paketet',
+    globe: 'Snöklot',
+    roleHints: { elf: 'Paketen fyller släden', saboteur: 'Snöklotet tömmer släden' },
+    roundSabotages: 'Sabotage den här rundan: {n}',
     talk: 'Vem har varit busig?',
     sleigh: 'Släden',
     roundPresents: 'Paket den här rundan: {n}',
@@ -186,6 +193,9 @@ export const texts: Record<Language, Texts> = {
     lookAtPhone: 'Take a secret look at your phone',
     roles: { elf: 'Nice elf', saboteur: 'Mischievous elf' },
     tapPresent: 'Tap the present',
+    globe: 'Snow globe',
+    roleHints: { elf: 'Presents fill the sleigh', saboteur: 'The snow globe empties the sleigh' },
+    roundSabotages: 'Sabotages this round: {n}',
     talk: 'Who has been up to mischief?',
     sleigh: 'The sleigh',
     roundPresents: 'Presents this round: {n}',

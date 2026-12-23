@@ -93,6 +93,39 @@ describe('TvScreen', () => {
     expect(screen(game).split(theme.pictures.voteIn)).toHaveLength(2)
   })
 
+  it('shows at the meeting how many sabotages there were, as pictures and a number', () => {
+    const meeting = (taps: number) => {
+      const game = table(3)
+      game.send({ type: 'start' }, picking(2, 3))
+      game.to('work')
+      for (let tap = 0; tap < taps; tap++) {
+        game.act(2, { type: 'globe' })
+        game.now += config.sabotage.waitMs
+        game.send({ type: 'tick' })
+      }
+      game.to('meeting')
+      return screen(game)
+    }
+    for (const taps of [0, 1, 3]) {
+      const html = meeting(taps)
+      expect(html).toContain(text.roundSabotages.replace('{n}', String(taps)))
+      expect(html).toContain(`<strong>${taps}</strong>`)
+      expect(html.split(theme.pictures.sabotage)).toHaveLength(Math.max(1, taps) + 1)
+    }
+  })
+
+  it('shows nothing of a tap on the snow globe until the sleigh drops', () => {
+    const tapped = (player: number | null) => {
+      const game = table(3)
+      game.send({ type: 'start' }, picking(2, 3))
+      game.to('work')
+      if (player) game.act(player, { type: 'globe' })
+      return screen(game)
+    }
+    expect(tapped(2)).toBe(tapped(null))
+    expect(tapped(1)).toBe(tapped(null))
+  })
+
   it('reveals who was pointed out, and at the end offers to play again', () => {
     const game = table(3)
     game.send({ type: 'start' }, picking(2, 3))
