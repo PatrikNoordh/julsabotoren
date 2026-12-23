@@ -859,6 +859,9 @@ describe('the TV gathering views', () => {
     const a = phone(1)
     a.choose({ type: 'size', size: 'large' })
     network.flush()
+    // Too soon after the last one, so this view waits its turn.
+    a.choose({ type: 'size', size: 'small' })
+    network.flush()
     const before = views(network)
     host.stop()
     vi.advanceTimersByTime(config.viewEveryMs * 2)
