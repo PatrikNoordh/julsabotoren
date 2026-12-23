@@ -9,10 +9,36 @@ body {
   margin: 0;
   overflow-x: hidden;
   overscroll-behavior: none;
-  background: var(--background);
   color: var(--text);
   font-family: system-ui, sans-serif;
   text-align: center;
+}
+
+/* On html alone, so that the snow below lies between it and everything else. */
+html {
+  background: var(--background);
+}
+
+/* Snow that lies still: nothing moves behind what is read or tapped. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    radial-gradient(circle, var(--text) 0.16rem, transparent 0.2rem),
+    radial-gradient(circle, var(--text) 0.1rem, transparent 0.14rem),
+    radial-gradient(circle, var(--text) 0.22rem, transparent 0.27rem);
+  background-position:
+    1rem 2rem,
+    4rem 5rem,
+    7rem 9rem;
+  background-size:
+    9rem 11rem,
+    7rem 8rem,
+    15rem 17rem;
+  opacity: 0.16;
+  pointer-events: none;
 }
 
 .notice,
@@ -924,7 +950,7 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-/* A drop: the track flashes red and something bursts over the sleigh. */
+/* A drop: the track flashes and something bursts over the sleigh. */
 
 .sleigh .flash {
   position: absolute;

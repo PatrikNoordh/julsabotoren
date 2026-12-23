@@ -3,13 +3,14 @@ import { texts } from './texts.ts'
 /** Santa's workshop. Plain for now: gingerbread graphics and sound come later. */
 export const theme = {
   colors: {
-    background: '#3b2416',
-    card: '#543521',
+    background: '#7a2f37',
+    card: '#5a1f27',
     text: '#fff8ef',
     ink: '#24140a',
     action: '#2f7d3a',
-    actionOff: '#6d5a4d',
-    warning: '#ff6b6b',
+    actionOff: '#a96d73',
+    /** Gold: red would not show on the red. */
+    warning: '#ffd166',
   },
   pictures: {
     connecting: '⏳',
