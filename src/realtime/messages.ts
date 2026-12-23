@@ -1,7 +1,7 @@
 // Everything that arrives over the network is unknown until one of these says otherwise.
 
 import { config } from '../game/config.ts'
-import type { Language, LobbyEvent, Phase, Size } from '../game/game.ts'
+import type { Language, LobbyEvent, Phase, PhoneEvent, Size } from '../game/game.ts'
 import type { PlayerView, Result, Reveal, Role, Seat } from '../game/view.ts'
 import { isSecret } from './room.ts'
 
@@ -10,9 +10,18 @@ export interface Join {
 }
 /** A player's own choice. The TV fills in who sent it, from the channel it came on. */
 export type Choice = LobbyEvent extends infer E ? (E extends unknown ? Omit<E, 'player'> : never) : never
+/** What a player does in a game, without who and when: the phone and the TV add those. */
+export type Action =
+  { type: 'looked' } | { type: 'task' } | { type: 'vote'; target: number | 'skip' }
+/** A phone event as it arrives. The TV fills in the player. */
+export type SentEvent = PhoneEvent extends infer E
+  ? E extends unknown
+    ? Omit<E, 'player'>
+    : never
+  : never
 /** Why a phone is not in the game. */
 export interface Refused {
-  reason: 'full' | 'started' | 'removed'
+  reason: 'full' | 'started' | 'removed' | 'moved'
   language: Language
 }
 
@@ -21,7 +30,7 @@ const maxNameSent = 200
 
 const sizes: Record<Size, true> = { small: true, medium: true, large: true }
 const languages: Record<Language, true> = { sv: true, en: true }
-const reasons: Record<Refused['reason'], true> = { full: true, started: true, removed: true }
+const reasons: Record<Refused['reason'], true> = { full: true, started: true, removed: true, moved: true }
 const roles: Record<Role, true> = { elf: true, saboteur: true }
 const winners: Record<Result['winner'], true> = { elves: true, saboteur: true }
 const difficulties: Record<PlayerView['difficulty'], true> = { easy: true, normal: true, hard: true }
@@ -80,6 +89,25 @@ function isResult(value: unknown): value is Result {
 export function parseJoin(payload: unknown): Join | null {
   if (!isObject(payload)) return null
   return isSecret(payload.secret) ? { secret: payload.secret } : null
+}
+
+/** The id a phone sends with a message, so that the TV can say that it has it. */
+export function parseId(payload: unknown): string | null {
+  if (!isObject(payload)) return null
+  const { id } = payload
+  return typeof id === 'string' && id.length > 0 && id.length <= config.maxIdLength ? id : null
+}
+
+/** A phone event, holding only what the rules know. Null for everything else. */
+export function parseEvent(type: string, payload: unknown): SentEvent | null {
+  const id = parseId(payload)
+  if (id === null || !isObject(payload)) return null
+  const { game, round, target } = payload
+  if (!isCount(game) || !isCount(round)) return null
+  const sent = { id, game, round }
+  if (type === 'looked' || type === 'task') return { ...sent, type }
+  if (type !== 'vote' || !(target === 'skip' || isId(target))) return null
+  return { ...sent, type, target }
 }
 
 export function parseChoice(event: string, payload: unknown): Choice | null {

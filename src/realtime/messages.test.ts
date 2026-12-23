@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { table } from '../game/testing.ts'
 import { playerView } from '../game/view.ts'
-import { parseChoice, parseJoin, parseRefused, parseView } from './messages.ts'
+import { config } from '../game/config.ts'
+import { parseChoice, parseEvent, parseJoin, parseRefused, parseView } from './messages.ts'
 import { isRoomCode, isSecret, newRoomCode, newSecret } from './room.ts'
 
 const junk = [null, undefined, 7, 'x', [], {}]
@@ -112,5 +113,36 @@ describe('room codes and secrets', () => {
     const made = newSecret()
     expect(isSecret(made)).toBe(true)
     expect(newSecret()).not.toBe(made)
+  })
+})
+
+describe('phone events', () => {
+  const sent = { id: 'abc', game: 1, round: 2 }
+
+  it('are read, holding only what the rules know', () => {
+    expect(parseEvent('looked', { ...sent, player: 9 })).toEqual({ ...sent, type: 'looked' })
+    expect(parseEvent('task', { ...sent, type: 'vote' })).toEqual({ ...sent, type: 'task' })
+    for (const target of ['skip', 1, config.maxPlayers]) {
+      expect(parseEvent('vote', { ...sent, target })).toEqual({ ...sent, type: 'vote', target })
+    }
+  })
+
+  it('are refused when broken', () => {
+    const broken = [
+      { ...sent, id: 7 },
+      { ...sent, id: '' },
+      { ...sent, id: 'x'.repeat(config.maxIdLength + 1) },
+      { ...sent, game: -1 },
+      { ...sent, game: '1' },
+      { ...sent, round: 1.5 },
+      { id: 'abc', game: 1 },
+    ]
+    for (const bad of [...junk, ...broken]) expect(parseEvent('task', bad)).toBeNull()
+    for (const target of [undefined, null, 0, config.maxPlayers + 1, '2', 1.5]) {
+      expect(parseEvent('vote', { ...sent, target })).toBeNull()
+    }
+    for (const type of ['tick', 'start', 'join', 'name', 'playAgain']) {
+      expect(parseEvent(type, sent)).toBeNull()
+    }
   })
 })

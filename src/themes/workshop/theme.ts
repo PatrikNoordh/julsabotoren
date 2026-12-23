@@ -21,6 +21,7 @@ export const theme = {
     full: '🪑🚫',
     started: '🛷💨',
     removed: '👋',
+    moved: '📷📺',
     joinAgain: '🔁',
     start: '▶️',
     canBeSaboteur: '🎭',

@@ -12,7 +12,7 @@ const screen = (state: PlayerState) =>
 function joined(prepare?: (game: ReturnType<typeof table>) => void, id = 1): PlayerState {
   const game = table(3)
   prepare?.(game)
-  return { connected: true, refused: null, view: playerView(game.state, id, game.now) }
+  return { ...notJoined, connected: true, view: playerView(game.state, id, game.now) }
 }
 
 const button = (html: string, testId: string) =>

@@ -26,6 +26,7 @@ export interface Texts {
   full: string
   started: string
   removed: string
+  moved: string
   joinAgain: string
   gameStarted: string
   lookAtTv: string
@@ -66,6 +67,7 @@ export const texts: Record<Language, Texts> = {
     full: 'Det finns ingen plats',
     started: 'Spelet har redan börjat',
     removed: 'Du är inte med längre',
+    moved: 'Nytt rum: skanna koden på TV:n igen',
     joinAgain: 'Gå med igen',
     gameStarted: 'Spelet har börjat',
     lookAtTv: 'Titta på TV:n',
@@ -117,6 +119,7 @@ export const texts: Record<Language, Texts> = {
     full: 'There is no room',
     started: 'The game has already started',
     removed: 'You are no longer in',
+    moved: 'New room: scan the code on the TV again',
     joinAgain: 'Join again',
     gameStarted: 'The game has started',
     lookAtTv: 'Look at the TV',
