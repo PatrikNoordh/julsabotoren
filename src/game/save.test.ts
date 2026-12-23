@@ -66,6 +66,17 @@ describe('saving', () => {
       saved.replace('"type":"task"', '"type":"nap"'),
       saved.replace('"saboteur":2', '"saboteur":9'),
       saved.replace('"saboteur":2', '"saboteur":null'),
+      saved.replace('"id":4', '"id":9'),
+      saved.replace('"id":4', '"id":3'),
+      saved.replace('"excluded":true', '"excluded":1'),
+      saved.replace('"difficulty":"normal"', '"difficulty":"epic"'),
+      saved.replace('"score":0', '"score":-1'),
+      saved.replace('"type":"task","player":1', '"type":"task","player":0'),
+      saved.replace('"player":1,"round":1}', '"player":1,"round":-1}'),
+      saved.replace('"pointedOut":null', '"pointedOut":9'),
+      saved.replace(/"endsAt":\d+/, '"endsAt":null'),
+      saved.replace('"round":1,"endsAt"', '"round":1.5,"endsAt"'),
+      saved.replace('"target":100', '"target":-1'),
     ]
     for (const text of broken) {
       expect(text).not.toBe(saved)

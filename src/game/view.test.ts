@@ -125,6 +125,15 @@ describe('a player is sent', () => {
     expect(playerView(game.state, 2, game.now)?.seen).not.toContain('mine')
   })
 
+  it('no ids from an earlier round', () => {
+    const game = playing()
+    game.act(1, { type: 'looked' })
+    expect(playerView(game.state, 1, game.now)?.seen).toHaveLength(1)
+    game.to('work')
+    game.to('role')
+    expect(playerView(game.state, 1, game.now)?.seen).toEqual([])
+  })
+
   it('the number of the game, which goes up with each start', () => {
     const game = playing()
     expect(playerView(game.state, 1, game.now)?.game).toBe(1)
