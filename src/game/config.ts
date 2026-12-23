@@ -24,4 +24,8 @@ export const config = {
   },
   /** How often a phone asks to join until the TV answers. */
   joinRetryMs: 2000,
+  /** While a name is typed, the phone sends it at most this often. */
+  nameSendMs: 300,
+  /** How long a TV tab waits for another one before it says that the game is already open. */
+  otherTvMs: 500,
 }

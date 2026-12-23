@@ -48,6 +48,8 @@ describe('PlayerScreen in the lobby', () => {
     expect(html).toContain(theme.pictures.connecting)
     expect(button(html, 'character-5')).toContain('disabled')
     expect(button(html, 'size-small')).toContain('disabled')
+    // A name can still be typed: it is sent when the connection is back.
+    expect(html.match(/<input[^>]*>/)?.[0]).not.toContain('disabled')
   })
 })
 

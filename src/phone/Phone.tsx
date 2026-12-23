@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Character } from '../Character.tsx'
 import { config } from '../game/config.ts'
-import { cleanName, type Size } from '../game/game.ts'
+import type { Size } from '../game/game.ts'
 import type { PlayerView } from '../game/view.ts'
 import { nameOf } from '../names.ts'
 import { Notice } from '../Notice.tsx'
@@ -12,6 +12,7 @@ import type { Connect } from '../realtime/transport.ts'
 import type { Texts } from '../themes/workshop/texts.ts'
 import { theme } from '../themes/workshop/theme.ts'
 import { useWakeLock } from '../wakeLock.ts'
+import { nameDraft } from './nameDraft.ts'
 import { loadSecret } from './secret.ts'
 
 export function Phone({ connect, search }: { connect: Connect | null; search: string }) {
@@ -77,7 +78,7 @@ export function PlayerScreen({ state, onChoose, onRejoin }: Props) {
         </p>
       )}
       {view.phase === 'lobby' ? (
-        <Lobby view={view} text={text} disabled={!connected} onChoose={onChoose} />
+        <Lobby view={view} text={text} connected={connected} onChoose={onChoose} />
       ) : (
         // The phases get their own screens later. Nothing here depends on the role.
         <>
@@ -108,15 +109,27 @@ function Me({ view, text, children }: { view: PlayerView; text: Texts; children?
 interface LobbyProps {
   view: PlayerView
   text: Texts
-  disabled: boolean
+  connected: boolean
   onChoose(choice: Choice): void
 }
 
-function Lobby({ view, text, disabled, onChoose }: LobbyProps) {
+function Lobby({ view, text, connected, onChoose }: LobbyProps) {
   /** The character last tapped: if someone else got it, it shakes. */
   const [wanted, setWanted] = useState<number | null>(null)
   const me = view.players.find((player) => player.id === view.id)
+  const myName = me?.name ?? ''
+
+  const [draft, setDraft] = useState<string | null>(null)
+  // The first onChoose will do: it always reaches the current session.
+  const [field] = useState(() =>
+    nameDraft((name) => onChoose({ type: 'name', name }), setDraft),
+  )
+  // Every new view counts, also one with the same name: the TV may have missed the last one.
+  useEffect(() => field.tv(myName, connected), [field, view, myName, connected])
+  useEffect(() => () => field.stop(), [field])
+
   if (!me) return null
+  const disabled = !connected
   return (
     <>
       <Me view={view} text={text}>
@@ -129,22 +142,18 @@ function Lobby({ view, text, disabled, onChoose }: LobbyProps) {
         >
           <label>
             <span aria-hidden="true">{theme.pictures.name}</span>
+            {/* Stays usable without a connection: the draft is sent when it is back. */}
             <input
-              // Starts over when the TV's name changes.
-              key={me.name}
               name="name"
               aria-label={text.yourName}
-              defaultValue={me.name}
+              value={draft ?? me.name}
               placeholder={nameOf({ id: me.id, name: '' }, text)}
               maxLength={config.maxNameLength}
               autoComplete="off"
               enterKeyHint="done"
-              disabled={disabled}
-              onBlur={(event) => {
-                const name = cleanName(event.currentTarget.value)
-                event.currentTarget.value = name
-                if (name !== me.name) onChoose({ type: 'name', name })
-              }}
+              onFocus={() => field.focus()}
+              onChange={(event) => field.type(event.currentTarget.value)}
+              onBlur={() => field.blur()}
             />
           </label>
         </form>
