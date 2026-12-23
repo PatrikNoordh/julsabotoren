@@ -360,6 +360,12 @@ async function games(browser, address) {
   await first.page.reload()
   check(await reaches([first], 'role'), 'a phone reloaded in the role phase comes back to it')
 
+  await first.page.getByTestId('hold').tap()
+  await sleep(1500)
+  check(
+    (await tv.page.locator(`.players [aria-label="${text.done}"]`).count()) === 0,
+    'a brush of the role button does not count as looking',
+  )
   const roles = [await look(first, '12-held-phone1.png'), await look(second, '12-held-phone2.png')]
   check(await settles(tv.page.locator('.players [role="img"]'), 2), 'the TV ticks who has looked')
   check(

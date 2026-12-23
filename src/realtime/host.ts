@@ -54,6 +54,8 @@ export function hostRoom(
   const links = new Map<string, Link>()
   /** Kept by secret, so that a removed player who joins again is still protected. */
   const marked = new Set(saved?.marked)
+  /** Phones without a seat, so that they too hear of a new room. */
+  const turnedAway = new Set<string>()
   let ready = false
   let closed = false
 
@@ -174,8 +176,9 @@ export function hostRoom(
       reason: state.phase === 'lobby' ? 'full' : 'started',
       language: state.language,
     }
-    if (link) link.channel?.send('refused', refused)
-    else transport.post(playerTopic(room, secret), 'refused', refused)
+    if (link) return link.channel?.send('refused', refused)
+    turnedAway.add(secret)
+    transport.post(playerTopic(room, secret), 'refused', refused)
   }
 
   for (const [secret, id] of saved?.seats ?? []) openLink(secret, id)
@@ -223,6 +226,9 @@ export function hostRoom(
       const refused: Refused = { reason: 'moved', language: state.language }
       for (const link of links.values()) {
         if (link.subscribed) link.channel?.send('refused', refused)
+      }
+      for (const secret of turnedAway) {
+        if (!links.has(secret)) transport.post(playerTopic(room, secret), 'refused', refused)
       }
     },
     /** For when the page is hidden or closed. */

@@ -681,6 +681,15 @@ describe('after a game', () => {
     expect(phones[0].seen.state.view).toMatchObject({ phase: 'lobby', role: null })
   })
 
+  it('tells a phone that was turned away to scan again too', () => {
+    const { network, host, phone } = atWork()
+    const late = phone(4)
+    host.moveOut()
+    host.stop()
+    settle(network)
+    expect(late.seen.state.refused?.reason).toBe('moved')
+  })
+
   it('tells the phones of the old room to scan again', () => {
     const { network, host, phones } = atWork()
     host.moveOut()
